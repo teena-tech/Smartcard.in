@@ -454,10 +454,8 @@ class _CustomizeThemeScreenState extends ConsumerState<CustomizeThemeScreen> wit
         color: Colors.grey.shade900,
         child: const Center(child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primaryRed)),
       ),
-      errorWidget: (context, url, error) => Container(
-        color: Colors.grey.shade800,
-        child: const Icon(Icons.image_not_supported_outlined, color: Colors.grey, size: 32),
-      ),
+      errorWidget: (context, url, error) =>
+          _buildLogoFallback(label: label, compact: compact),
     );
   }
 

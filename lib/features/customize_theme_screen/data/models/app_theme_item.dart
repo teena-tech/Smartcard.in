@@ -101,23 +101,37 @@ class AppThemeItem {
         map['template_name']?.toString() ??
         'Theme ${index + 1}';
 
-    final rawFront = map['front_image']?.toString() ??
-        map['frontImage']?.toString() ??
-        map['image_url']?.toString() ??
-        map['imageUrl']?.toString() ??
-        map['url']?.toString() ??
-        map['image']?.toString() ??
-        '';
+    String firstNonEmpty(List<dynamic> candidates) {
+      for (final candidate in candidates) {
+        final value = (candidate ?? '').toString().trim();
+        if (value.isNotEmpty && value.toLowerCase() != 'null') {
+          return value;
+        }
+      }
+      return '';
+    }
 
-    final rawBack = map['back_image']?.toString() ??
-        map['backImage']?.toString() ??
-        rawFront;
+    final rawFront = firstNonEmpty([
+      map['front_image'],
+      map['frontImage'],
+      map['image_url'],
+      map['imageUrl'],
+      map['url'],
+      map['image'],
+    ]);
 
-    final rawThumb = map['thumbnail']?.toString() ??
-        map['thumbnail_url']?.toString() ??
-        map['thumb']?.toString() ??
-        map['file_name']?.toString() ??
-        rawFront;
+    final rawBack = firstNonEmpty([
+      map['back_image'],
+      map['backImage'],
+      rawFront,
+    ]);
+
+    final rawThumb = firstNonEmpty([
+      map['thumbnail_url'],
+      map['thumbnail'],
+      map['thumb'],
+      rawFront,
+    ]);
 
     final thumbUrl = rawThumb.isNotEmpty
         ? ((rawThumb.startsWith('assets/') || rawThumb.startsWith('http://') || rawThumb.startsWith('https://'))
