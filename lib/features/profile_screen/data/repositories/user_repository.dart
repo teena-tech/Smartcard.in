@@ -225,6 +225,36 @@ class UserRepository {
     }
   }
 
+  String _extractSafeImageExt(String filePath) {
+    final cleanPath = filePath.split('?').first.split('#').first.trim();
+    if (cleanPath.isEmpty) return 'jpg';
+
+    String candidate = '';
+    final uri = Uri.tryParse(cleanPath);
+    if (filePath.startsWith('blob:') ||
+        (uri != null && (uri.scheme == 'http' || uri.scheme == 'https'))) {
+      final pathPart = uri?.path ?? '';
+      final lastSeg = pathPart.split('/').last;
+      if (lastSeg.contains('.')) {
+        candidate = lastSeg.split('.').last.toLowerCase();
+      }
+    } else {
+      final lastSeg = cleanPath.replaceAll('\\', '/').split('/').last;
+      if (lastSeg.contains('.')) {
+        candidate = lastSeg.split('.').last.toLowerCase();
+      }
+    }
+
+    if (candidate == 'png' ||
+        candidate == 'webp' ||
+        candidate == 'gif' ||
+        candidate == 'jpg' ||
+        candidate == 'jpeg') {
+      return candidate;
+    }
+    return 'jpg';
+  }
+
   /// Uploads profile image
   Future<Map<String, dynamic>?> uploadProfileImage(
     String userId,
@@ -234,15 +264,11 @@ class UserRepository {
   }) async {
     try {
       final formData = FormData();
-      
-      // Determine extension — strip query params first (blob URLs on web may have none)
-      final cleanPath = filePath.split('?').first;
-      final extension = cleanPath.contains('.')
-          ? cleanPath.split('.').last.toLowerCase()
-          : 'jpg';
+
+      final extension = _extractSafeImageExt(filePath);
       final mimeType = (extension == 'png')
           ? 'image/png'
-          : (extension == 'webp' ? 'image/webp' : 'image/jpeg');
+          : (extension == 'webp' ? 'image/webp' : (extension == 'gif' ? 'image/gif' : 'image/jpeg'));
       final filename = 'profile_image.$extension';
       final mediaType = MediaType.parse(mimeType);
 
@@ -300,11 +326,7 @@ class UserRepository {
     int? workProfileId,
   }) async {
     try {
-      // Determine extension — strip query params first (blob URLs on web may have none)
-      final cleanPath = filePath.split('?').first;
-      final extension = cleanPath.contains('.')
-          ? cleanPath.split('.').last.toLowerCase()
-          : 'jpg';
+      final extension = _extractSafeImageExt(filePath);
       final mimeType = (extension == 'png')
           ? 'image/png'
           : (extension == 'webp'
