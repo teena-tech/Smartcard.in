@@ -764,11 +764,50 @@ class UserRepository {
       final formData = FormData();
       for (final xfile in files) {
         final bytes = await xfile.readAsBytes();
-        final filename = xfile.name.isNotEmpty ? xfile.name : 'image.jpg';
+        final rawName = xfile.name.trim();
+        final cleanName = rawName.split('?').first;
+        final rawExt = cleanName.contains('.')
+            ? cleanName.split('.').last.toLowerCase()
+            : '';
+        final declaredMime = (xfile.mimeType ?? '').trim().toLowerCase();
+        String mimeType;
+        if (declaredMime.startsWith('image/') && declaredMime != 'image/*') {
+          mimeType = declaredMime;
+        } else if (rawExt == 'png') {
+          mimeType = 'image/png';
+        } else if (rawExt == 'webp') {
+          mimeType = 'image/webp';
+        } else if (rawExt == 'gif') {
+          mimeType = 'image/gif';
+        } else {
+          mimeType = 'image/jpeg';
+        }
+        final ext = rawExt.isNotEmpty
+            ? rawExt
+            : (mimeType == 'image/png'
+                ? 'png'
+                : mimeType == 'image/webp'
+                    ? 'webp'
+                    : mimeType == 'image/gif'
+                        ? 'gif'
+                        : 'jpg');
+        final filename = rawName.isNotEmpty
+            ? (rawName.contains('.') ? rawName : '$rawName.$ext')
+            : 'image.$ext';
+        MediaType contentType;
+        try {
+          contentType = MediaType.parse(mimeType);
+        } catch (_) {
+          contentType = MediaType('image', 'jpeg');
+        }
         formData.files.add(
           MapEntry(
             'images',
-            MultipartFile.fromBytes(bytes, filename: filename),
+            MultipartFile.fromBytes(
+              bytes,
+              filename: filename,
+              contentType: contentType,
+            ),
           ),
         );
       }
@@ -789,7 +828,10 @@ class UserRepository {
         queryParameters: queryParams,
       );
       if (response.statusCode == 200 || response.statusCode == 201) {
-        return response.data;
+        final data = response.data;
+        if (data is Map<String, dynamic>) return data;
+        if (data is Map) return Map<String, dynamic>.from(data);
+        return {'data': data};
       }
       return null;
     } on DioException catch (e) {

@@ -4,10 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
-import 'package:smartcard_flutter/features/profile_screen/presentation/viewmodel/profile_viewmodel.dart';
-import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
-import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
 import 'package:smartcard_flutter/features/profile_screen/data/models/user_model.dart';
 import 'package:smartcard_flutter/core/widgets/circular_profile_avatar.dart';
 import 'package:smartcard_flutter/features/full_card_view_screen/presentation/view/widgets/rotating_profile_avatar_ring.dart';
@@ -164,14 +160,11 @@ class MasterAppBar extends ConsumerWidget implements PreferredSizeWidget {
         onProfileTap ?? () => ProfileMenuBottomSheet.show(context);
     final shouldShowThemeToggle = showThemeToggle ?? false;
     final hasExtraActions = extraActions != null && extraActions!.isNotEmpty;
-    final hasControls =
-        canPop || leading != null || shouldShowThemeToggle || hasExtraActions;
 
     final topPadding = MediaQuery.of(context).padding.top;
     final totalHeight = topPadding + preferredSize.height;
-    final sideBottomY = hasControls ? topPadding + 44.0 : topPadding + 6.0;
-    final centerBottomY =
-        hasControls ? totalHeight - 2.0 : totalHeight - 8.0;
+    final sideBottomY = topPadding + 42.0;
+    final centerBottomY = totalHeight - 2.0;
 
     final Widget? leftWidget = leading ??
         (shouldShowThemeToggle
@@ -202,6 +195,32 @@ class MasterAppBar extends ConsumerWidget implements PreferredSizeWidget {
               )
             : const SmartCardsLogo());
 
+    final bool hasTrailing = hasExtraActions || showProfile;
+    final Widget? rightWidget = hasTrailing
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (hasExtraActions) ...extraActions!,
+              if (hasExtraActions && showProfile) const SizedBox(width: 4),
+              if (showProfile)
+                isProfilePage
+                    ? _buildProfileIconWithText(
+                        effectiveProfileTap,
+                        user,
+                        cardImage,
+                      )
+                    : _buildSimpleProfileIcon(
+                        effectiveProfileTap,
+                        user,
+                        cardImage,
+                        size: 38.0,
+                        borderWidth: 2.0,
+                      ),
+            ],
+          )
+        : null;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: SizedBox(
@@ -230,51 +249,19 @@ class MasterAppBar extends ConsumerWidget implements PreferredSizeWidget {
                 ),
               ),
 
-            // Title centered nicely inside the red arc
+            // Uniform toolbar row: automatically centers title when free space
+            // permits and prevents overlap against wide extraActions pills.
             Positioned(
-              left: hasControls ? 56.0 : 72.0,
-              right: hasControls && hasExtraActions ? 104.0 : 72.0,
-              top: topPadding + (hasControls ? 4.0 : 6.0),
-              height: hasControls ? 42.0 : 40.0,
-              child: Center(child: titleWidget),
-            ),
-
-            // Left back button or toggle (when present)
-            if (leftWidget != null)
-              Positioned(
-                left: 4.0,
-                top: topPadding + 2.0,
-                height: 44.0,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: leftWidget,
-                ),
-              ),
-
-            // Right actions + curved-edge floating profile avatar
-            Positioned(
-              right: 14.0,
-              top: topPadding + (hasControls ? 4.0 : 5.0),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  if (hasExtraActions) ...extraActions!,
-                  if (showProfile)
-                    isProfilePage
-                        ? _buildProfileIconWithText(
-                            effectiveProfileTap,
-                            user,
-                            cardImage,
-                          )
-                        : _buildSimpleProfileIcon(
-                            effectiveProfileTap,
-                            user,
-                            cardImage,
-                            size: hasControls ? 34.0 : 42.0,
-                            borderWidth: hasControls ? 2.0 : 2.5,
-                          ),
-                ],
+              left: 4.0,
+              right: 12.0,
+              top: topPadding + 2.0,
+              height: 46.0,
+              child: NavigationToolbar(
+                centerMiddle: true,
+                middleSpacing: 8.0,
+                leading: leftWidget,
+                middle: titleWidget,
+                trailing: rightWidget,
               ),
             ),
           ],

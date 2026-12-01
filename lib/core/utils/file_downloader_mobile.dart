@@ -104,7 +104,7 @@ Future<String?> saveFileToDevice(String fileName, Uint8List bytes) async {
     }
   }
 
-  if (savedFile != null && defaultTargetPlatform == TargetPlatform.android) {
+  if (defaultTargetPlatform == TargetPlatform.android) {
     try {
       final isSvg = fileName.toLowerCase().endsWith('.svg');
       final mime = isSvg ? 'image/svg+xml' : 'image/png';
@@ -116,5 +116,5 @@ Future<String?> saveFileToDevice(String fileName, Uint8List bytes) async {
     } catch (_) {}
   }
 
-  return savedFile?.path;
+  return savedFile.path;
 }

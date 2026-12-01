@@ -16,6 +16,7 @@ class ScannerHomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: const Color(0xFF0D0D18),
       appBar: MasterAppBar(
         titleText: 'Scan',
@@ -128,12 +129,12 @@ class _ScanOptionCardState extends State<_ScanOptionCard> {
             color: const Color(0xFF1B1B2F),
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: _isPressed ? widget.accentColor : Colors.white.withOpacity(0.08),
+              color: _isPressed ? widget.accentColor : Colors.white.withValues(alpha: 0.08),
               width: 1.5,
             ),
             boxShadow: [
               BoxShadow(
-                color: widget.accentColor.withOpacity(_isPressed ? 0.25 : 0.1),
+                color: widget.accentColor.withValues(alpha: _isPressed ? 0.25 : 0.1),
                 blurRadius: 20,
                 offset: const Offset(0, 8),
               ),
@@ -145,7 +146,7 @@ class _ScanOptionCardState extends State<_ScanOptionCard> {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: widget.accentColor.withOpacity(0.12),
+                  color: widget.accentColor.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(

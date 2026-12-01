@@ -6,17 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_contact_model.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_notifier.dart';
-import 'package:smartcard_flutter/features/groups_screen/presentation/viewmodel/group_notifier.dart';
-import 'package:smartcard_flutter/features/login_screen/data/repositories/auth_repository.dart';
-import 'package:smartcard_flutter/features/smart_card_list_screen/data/repositories/card_repository.dart';
-import 'package:smartcard_flutter/features/profile_screen/data/repositories/user_repository.dart';
-import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
-import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_viewmodel.dart';
-import 'package:smartcard_flutter/features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';
-import 'package:smartcard_flutter/features/profile_screen/presentation/viewmodel/profile_viewmodel.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
 import 'package:smartcard_flutter/features/contact_form_screen/presentation/view/contact_form_screen.dart';
 
 void main() {

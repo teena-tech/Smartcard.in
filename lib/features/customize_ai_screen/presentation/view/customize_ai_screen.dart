@@ -10,10 +10,6 @@ import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
-import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
-import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
-import 'package:smartcard_flutter/features/customize_menu_screen/presentation/viewmodel/customize_viewmodel.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
 import 'package:smartcard_flutter/core/widgets/profile_menu_bottom_sheet.dart';
 import 'package:smartcard_flutter/features/customize_menu_screen/presentation/view/widgets/customize_flow_widgets.dart';
 import 'package:smartcard_flutter/core/widgets/global_bottom_nav.dart';
@@ -553,6 +549,7 @@ class _CustomizeAiScreenState extends ConsumerState<CustomizeAiScreen> {
                   ),
                   onTap: () async {
                     final file = await _pickImageFromSource(ImageSource.camera);
+                    if (!ctx.mounted) return;
                     Navigator.pop(ctx, file);
                   },
                 ),
@@ -571,6 +568,7 @@ class _CustomizeAiScreenState extends ConsumerState<CustomizeAiScreen> {
                   ),
                   onTap: () async {
                     final file = await _pickImageFromSource(ImageSource.gallery);
+                    if (!ctx.mounted) return;
                     Navigator.pop(ctx, file);
                   },
                 ),
@@ -624,7 +622,8 @@ class _CustomizeAiScreenState extends ConsumerState<CustomizeAiScreen> {
   }
 
   String _colorToHex(Color color) {
-    final hex = color.value
+    final hex = color
+        .toARGB32()
         .toRadixString(16)
         .padLeft(8, '0')
         .substring(2)
@@ -1474,6 +1473,8 @@ class _CustomizeAiScreenState extends ConsumerState<CustomizeAiScreen> {
     final previewTextColor = _textColorEnabled ? _textColor : Colors.black;
 
     return Scaffold(
+      extendBody: true,
+      extendBodyBehindAppBar: true,
       key: _scaffoldKey,
       backgroundColor: colors.backgroundStart,
       appBar: SmartCardsFlowAppBar(

@@ -7,18 +7,9 @@ import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
-import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
-import 'package:smartcard_flutter/features/profile_screen/presentation/viewmodel/profile_viewmodel.dart';
-import 'package:smartcard_flutter/features/subscription_screen/presentation/viewmodel/subscription_viewmodel.dart';
-import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
-import 'package:smartcard_flutter/features/messages_screen/presentation/viewmodel/message_viewmodel.dart';
-import 'package:smartcard_flutter/features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';
 import 'package:smartcard_flutter/features/profile_screen/data/models/user_model.dart';
 import 'package:smartcard_flutter/core/utils/responsive.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
-import 'package:smartcard_flutter/core/widgets/profile_menu_bottom_sheet.dart';
-import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
 import 'package:smartcard_flutter/core/widgets/image_cropper_widget.dart';
 import 'package:smartcard_flutter/features/profile_screen/presentation/view/widgets/info_card.dart';
 import 'package:smartcard_flutter/core/widgets/otp_input_field.dart';
@@ -29,6 +20,7 @@ import 'package:smartcard_flutter/features/profile_screen/presentation/view/widg
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:smartcard_flutter/core/utils/international_phone_helper.dart';
+import 'package:smartcard_flutter/core/widgets/whatsapp_logo_icon.dart';
 import 'package:smartcard_flutter/features/profile_screen/presentation/view/widgets/country_code_dropdown_dialog.dart';
 
 
@@ -87,7 +79,6 @@ class _ProfileBody extends ConsumerStatefulWidget {
 }
 
 class _ProfileBodyState extends ConsumerState<_ProfileBody> {
-  bool get _isWhatsAppFrozen => false;
   bool    _isInit              = false;
   String? _lastPopulatedUserId;
 
@@ -252,7 +243,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
         maxWidth: 1024,
         maxHeight: 1024,
       );
-      if (picked == null || !context.mounted) return;
+      if (picked == null || !mounted) return;
 
       String imagePath = picked.path;
       String? croppedPath;
@@ -269,7 +260,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
         // If cropping fails or is canceled, continue with the selected image.
       }
 
-      if (!context.mounted) return;
+      if (!mounted) return;
 
       final userId = ref.read(authViewModelProvider.notifier).currentUser?.id;
       if (userId == null) {
@@ -289,7 +280,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
         ),
       );
 
-      if (confirmed != true || !context.mounted) return;
+      if (confirmed != true || !mounted) return;
 
       // Show heartbeat animation success dialog
       showGeneralDialog(
@@ -300,17 +291,17 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
         pageBuilder: (_, _, _) => const _HeartbeatSuccessOverlay(),
       );
     } on Exception catch (e) {
-      if (!context.mounted) return;
+      if (!mounted) return;
       _showSnack('Could not pick image: ${e.toString()}', error: true);
     } catch (e) {
       // Catches Error subclasses (e.g. OOM, PlatformException-as-Error)
-      if (!context.mounted) return;
+      if (!mounted) return;
       _showSnack('Image selection failed. Please try a smaller photo.', error: true);
     }
   }
 
   void _showSnack(String msg, {bool error = false}) {
-    if (!context.mounted) return;
+    if (!mounted) return;
     try {
       final sm = ScaffoldMessenger.maybeOf(context);
       if (sm == null) return;
@@ -477,6 +468,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
 
     return RefreshIndicator(
       color: AppColors.primaryRed,
+      edgeOffset: widget.showTopBar ? 0.0 : MediaQuery.paddingOf(context).top,
       onRefresh: () async {
         final uid = ref.read(authViewModelProvider.notifier).currentUser?.id;
         final pVm = ref.read(profileViewModelProvider.notifier);
@@ -577,7 +569,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
                                           : null,
                                     ),
                                     RowData(
-                                        FontAwesomeIcons.whatsapp,
+                                        const WhatsAppLogoIcon(size: 24),
                                         'WhatsApp Number',
                                         _whatsappCtrl.text.isNotEmpty
                                             ? '${_whatsappCountryCode.isNotEmpty ? '$_whatsappCountryCode ' : ''}${_whatsappCtrl.text}'
@@ -1219,20 +1211,9 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
                                       color: const Color(0xFFDC2626),
                                     ),
                                     decoration: InputDecoration(
-                                      prefixIcon: Padding(
-                                        padding: const EdgeInsets.all(10.0),
-                                        child: Container(
-                                          padding: const EdgeInsets.all(4),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFF25D366),
-                                            borderRadius: BorderRadius.circular(6),
-                                          ),
-                                          child: const FaIcon(
-                                            FontAwesomeIcons.whatsapp,
-                                            size: 16,
-                                            color: Colors.white,
-                                          ),
-                                        ),
+                                      prefixIcon: const Padding(
+                                        padding: EdgeInsets.all(10.0),
+                                        child: WhatsAppLogoIcon(size: 24),
                                       ),
                                       hintText: 'Enter WhatsApp number',
                                       hintStyle: AppFonts.poppins(
@@ -1441,7 +1422,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
                                   children: [
                                     Row(
                                       children: [
-                                        const FaIcon(FontAwesomeIcons.whatsapp, size: 16, color: Color(0xFF25D366)),
+                                        const WhatsAppLogoIcon(size: 20),
                                         const SizedBox(width: 6),
                                         Text(
                                           'WhatsApp Number',
@@ -2094,9 +2075,6 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
                                         final waChanged =
                                             waCtrl.text.trim() != _whatsappCtrl.text.trim() ||
                                             dialogWhatsappCountryCode != _whatsappCountryCode;
-                                        final nameChanged =
-                                            fn.text.trim() != _firstNameCtrl.text.trim() ||
-                                            ln.text.trim() != _lastNameCtrl.text.trim();
 
                                         // Require successful OTP verification before marking a changed WhatsApp number as verified
                                         if (waChanged && waCtrl.text.trim().isNotEmpty) {
@@ -2556,22 +2534,6 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
     });
   }
 
-  // ── Button styles ──────────────────────────────────────────
-  ButtonStyle _redBtnStyle({bool disabled = false}) =>
-      ElevatedButton.styleFrom(
-        backgroundColor: disabled
-            ? Colors.green.shade400
-            : AppColors.primaryRed,
-        disabledBackgroundColor: Colors.green.shade400,
-        foregroundColor: Colors.white,
-        disabledForegroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10)),
-        padding:
-            const EdgeInsets.symmetric(vertical: 14),
-      );
-
-
   void _showDeleteAccountDialog(BuildContext context) async {
     final confirmed = await showDeleteConfirmDialog(
       context: context,
@@ -2650,7 +2612,6 @@ class _Header extends ConsumerWidget {
   final bool isUploading;
   final VoidCallback onCameraTap;
   final bool showTopBar;
-  final VoidCallback? onBackTap;
 
   const _Header({
     this.userId,
@@ -2660,16 +2621,15 @@ class _Header extends ConsumerWidget {
     required this.isUploading,
     required this.onCameraTap,
     this.showTopBar = true,
-    this.onBackTap,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final topPadding = showTopBar
         ? (MediaQuery.of(context).padding.top + 8.0)
-        : 16.0;
+        : (MediaQuery.paddingOf(context).top + 16.0);
 
-    return Container(
+    final header = Container(
       width: double.infinity,
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -2689,9 +2649,7 @@ class _Header extends ConsumerWidget {
                   IconButton(
                     icon: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
                     onPressed: () {
-                      if (onBackTap != null) {
-                        onBackTap!();
-                      } else if (Navigator.canPop(context)) {
+                      if (Navigator.canPop(context)) {
                         Navigator.pop(context);
                       } else {
                         try {
@@ -2913,6 +2871,14 @@ class _Header extends ConsumerWidget {
           ],
         ),
       );
+
+    if (showTopBar) {
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: header,
+      );
+    }
+    return header;
   }
   }
 
@@ -2989,8 +2955,7 @@ class _DField extends ConsumerWidget {
   final TextCapitalization textCapitalization;
 
   const _DField(this.label, this.ctrl,
-      {super.key,
-      this.icon,
+      {this.icon,
       this.maxLines = 1,
       this.keyboardType,
       this.onChanged,
@@ -3276,10 +3241,11 @@ class _ImageConfirmSheetState extends ConsumerState<_ImageConfirmSheet> {
         // Bust cache so the new image renders instantly
         UploadUrlResolver.bustCache();
 
-        if (context.mounted) {
+        if (mounted) {
           Navigator.pop(context, true);
         }
       } else {
+        if (!mounted) return;
         setState(() {
           _isUploading = false;
         });
@@ -3291,7 +3257,7 @@ class _ImageConfirmSheetState extends ConsumerState<_ImageConfirmSheet> {
         ));
       }
     } catch (e) {
-      if (context.mounted) {
+      if (mounted) {
         setState(() {
           _isUploading = false;
         });
@@ -3340,7 +3306,7 @@ class _HeartbeatSuccessOverlayState extends ConsumerState<_HeartbeatSuccessOverl
 
     // Auto dismiss after 2 seconds
     Future.delayed(const Duration(milliseconds: 2400), () {
-      if (context.mounted) {
+      if (mounted) {
         Navigator.of(context).pop();
       }
     });

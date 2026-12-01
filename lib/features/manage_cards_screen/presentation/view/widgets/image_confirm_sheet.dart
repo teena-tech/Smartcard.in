@@ -155,7 +155,7 @@ class _ImageConfirmSheetState extends State<ImageConfirmSheet> {
     try {
       final ok = await widget.onConfirm(widget.croppedPath ?? widget.imagePath);
 
-      if (!context.mounted) return;
+      if (!mounted) return;
 
       if (ok) {
         Navigator.pop(context, true);
@@ -165,7 +165,7 @@ class _ImageConfirmSheetState extends State<ImageConfirmSheet> {
         });
       }
     } catch (e) {
-      if (context.mounted) {
+      if (mounted) {
         setState(() {
           _isUploading = false;
         });
@@ -214,7 +214,7 @@ class _HeartbeatSuccessOverlayState extends State<HeartbeatSuccessOverlay>
 
     // Auto dismiss after 2 seconds
     Future.delayed(const Duration(milliseconds: 2400), () {
-      if (context.mounted) {
+      if (mounted) {
         Navigator.of(context).pop();
       }
     });

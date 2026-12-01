@@ -2,8 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:flutter/material.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
-import 'package:smartcard_flutter/features/support_chat_screen/presentation/viewmodel/support_viewmodel.dart';
 import 'package:smartcard_flutter/features/profile_screen/data/repositories/user_repository.dart';
 import 'package:smartcard_flutter/core/widgets/common_app_bar.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/view/home_screen.dart';
@@ -78,6 +76,8 @@ class _ContactCompanyScreenState extends ConsumerState<ContactCompanyScreen> {
     final colors = ref.watch(themeViewModelProvider).colors;
 
     return Scaffold(
+      extendBody: true,
+      extendBodyBehindAppBar: true,
       backgroundColor: colors.backgroundStart,
       bottomNavigationBar: const GlobalBottomNav(),
       appBar: CommonAppBar(
@@ -101,11 +101,18 @@ class _ContactCompanyScreenState extends ConsumerState<ContactCompanyScreen> {
           ),
         ),
         child: ResponsiveCenter(
-          child: RefreshIndicator(
+          child: Builder(
+            builder: (context) => RefreshIndicator(
+          edgeOffset: MediaQuery.paddingOf(context).top,
           onRefresh: _loadReports,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.fromLTRB(
+              24,
+              MediaQuery.paddingOf(context).top + 24,
+              24,
+              24,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -131,6 +138,7 @@ class _ContactCompanyScreenState extends ConsumerState<ContactCompanyScreen> {
               ],
             ),
           ),
+        ),
         ),
         ),
       ),

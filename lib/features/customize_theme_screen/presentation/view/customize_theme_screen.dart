@@ -433,6 +433,8 @@ class _CustomizeThemeScreenState extends ConsumerState<CustomizeThemeScreen> wit
         _onBackPress();
       },
       child: Scaffold(
+        extendBody: true,
+        extendBodyBehindAppBar: true,
         backgroundColor: const Color(0xFFFFF0F0),
         bottomNavigationBar: const GlobalBottomNav(),
         appBar: MasterAppBar(

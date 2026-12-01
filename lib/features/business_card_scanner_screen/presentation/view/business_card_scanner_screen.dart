@@ -6,17 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:smartcard_flutter/features/business_card_scanner_screen/presentation/viewmodel/scanner_controller.dart';
 import 'package:smartcard_flutter/features/smart_scanner_screen/data/models/scan_type.dart';
 import 'package:smartcard_flutter/features/smart_scanner_screen/data/models/scanner_state.dart';
 import 'package:smartcard_flutter/features/smart_scanner_screen/data/datasources/camera_service.dart';
 import 'package:smartcard_flutter/features/smart_scanner_screen/presentation/view/widgets/scanner_overlay.dart';
 import 'package:smartcard_flutter/features/business_card_scanner_screen/presentation/view/widgets/capture_animation.dart';
 import 'package:smartcard_flutter/features/business_card_scanner_screen/presentation/view/widgets/processing_animation.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_viewmodel.dart';
-import 'package:smartcard_flutter/features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';
-import 'package:smartcard_flutter/features/profile_screen/presentation/viewmodel/profile_viewmodel.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_notifier.dart';
 import 'package:smartcard_flutter/core/widgets/duplicate_scan_popup_dialog.dart';
 import 'package:smartcard_flutter/features/contact_preview_screen/presentation/view/contact_preview_screen.dart';
 
@@ -79,12 +74,6 @@ class _BusinessCardScannerScreenState extends ConsumerState<BusinessCardScannerS
       debugPrint('Analysis frame error: $e');
     } finally {
       _isAnalyzing = false;
-    }
-  }
-
-  void _onControllerStateChanged() {
-    if (_controller.state == ScannerStateEnum.capturing) {
-      _executeCapture();
     }
   }
 
@@ -158,6 +147,7 @@ class _BusinessCardScannerScreenState extends ConsumerState<BusinessCardScannerS
           return;
         }
 
+        if (!mounted) return;
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(
             builder: (_) => ContactPreviewScreen(

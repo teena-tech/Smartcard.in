@@ -6,8 +6,6 @@ import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/utils/intent_launcher.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/app_contact.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_notifier.dart';
-import 'package:smartcard_flutter/features/groups_screen/presentation/viewmodel/group_notifier.dart';
 import 'package:smartcard_flutter/core/widgets/contact_tile.dart';
 import 'package:smartcard_flutter/core/widgets/empty_state_widget.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
@@ -388,6 +386,8 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
       onTap: () => FocusScope.of(context).unfocus(),
       behavior: HitTestBehavior.translucent,
       child: Scaffold(
+        extendBody: true,
+        extendBodyBehindAppBar: true,
         appBar: MasterAppBar(
           title: Column(
             mainAxisSize: MainAxisSize.min,
@@ -426,8 +426,14 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
         ),
         body: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            Builder(
+              builder: (context) => Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                MediaQuery.paddingOf(context).top + 12,
+                16,
+                8,
+              ),
               child: TextField(
                 controller: _searchController,
                 decoration: InputDecoration(
@@ -451,6 +457,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                 ),
                 onChanged: (val) => setState(() => _searchQuery = val),
               ),
+            ),
             ),
             Expanded(
               child: filteredMembers.isEmpty

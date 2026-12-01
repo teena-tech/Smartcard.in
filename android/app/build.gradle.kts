@@ -54,11 +54,17 @@ android {
     }
 
     buildTypes {
+        val stripNativeSymbols = (project.findProperty("strip-native-symbols") as? String)
+            ?.toBooleanStrictOrNull() == true
+
         release {
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            ndk {
+                debugSymbolLevel = if (stripNativeSymbols) "NONE" else "SYMBOL_TABLE"
+            }
         }
     }
 
@@ -80,6 +86,12 @@ android {
     }
 
     packaging {
+        val rawTargets = (project.findProperty("target-platforms")
+            ?: project.findProperty("target-platform"))?.toString().orEmpty()
+        val targetPlatforms = rawTargets.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val arm64OnlyBuild = targetPlatforms.contains("android-arm64") &&
+            !targetPlatforms.contains("android-arm")
+
         jniLibs {
             useLegacyPackaging = true
             excludes += listOf(
@@ -87,14 +99,21 @@ android {
                 "lib/x86_64/**",
                 "**/libsqlite3.so"
             )
+            if (arm64OnlyBuild) {
+                excludes += "lib/armeabi-v7a/**"
+            }
         }
         resources {
             excludes += listOf(
                 "META-INF/*.kotlin_module",
+                "META-INF/*.version",
                 "META-INF/LICENSE*",
                 "META-INF/NOTICE*",
                 "META-INF/*.txt",
-                "META-INF/DEPENDENCIES"
+                "META-INF/DEPENDENCIES",
+                "META-INF/com/**",
+                "google/**/*.proto",
+                "DebugProbesKt.bin"
             )
         }
     }

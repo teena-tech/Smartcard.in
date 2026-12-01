@@ -14,9 +14,6 @@ import 'package:smartcard_flutter/core/utils/intent_launcher.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/app_contact.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_contact_model.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_notifier.dart';
-import 'package:smartcard_flutter/features/groups_screen/presentation/viewmodel/group_notifier.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_viewmodel.dart';
 import 'package:smartcard_flutter/features/contact_detail_screen/presentation/view/widgets/quick_action_bar.dart';
 import 'package:smartcard_flutter/core/widgets/global_bottom_nav.dart';
 import 'package:smartcard_flutter/features/contact_form_screen/presentation/view/contact_form_screen.dart';
@@ -298,7 +295,46 @@ class DeviceContactDetailScreen extends ConsumerWidget {
     final gradient = AvatarHelper.getGradient(contact.displayName);
 
     return Scaffold(
+      extendBody: true,
+      extendBodyBehindAppBar: true,
       backgroundColor: Colors.transparent,
+      appBar: MasterAppBar(
+        titleText: 'Contact Details',
+        style: MasterHeaderStyle.gradient,
+        showBackButton: true,
+        showProfile: false,
+        extraActions: [
+          IconButton(
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            padding: const EdgeInsets.all(4),
+            icon: Icon(
+              contact.isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
+              color: contact.isFavorite ? AppColors.favoriteGold : Colors.white,
+              size: 22,
+            ),
+            onPressed: () => contactNotifier.toggleFavorite(contact),
+          ),
+          IconButton(
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            padding: const EdgeInsets.all(4),
+            icon: const Icon(Icons.edit_rounded, color: Colors.white, size: 20),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ContactFormScreen(contactToEdit: contact),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            padding: const EdgeInsets.all(4),
+            icon: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 20),
+            onPressed: () => _confirmDelete(context, ref, contact),
+          ),
+        ],
+      ),
       body: Stack(
         children: [
           // Full Screen login.png Background
@@ -313,169 +349,106 @@ class DeviceContactDetailScreen extends ConsumerWidget {
           Positioned.fill(
             child: CustomScrollView(
               slivers: [
-          // App Bar with Header (Curved down bottom corners)
-          SliverAppBar(
-            expandedHeight: 250.0,
-            pinned: true,
-            stretch: true,
-            backgroundColor: gradient[0],
-            shape: const RoundedRectangleBorder(
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(36),
-                bottomRight: Radius.circular(36),
+          // Header banner (Curved down bottom corners)
+          SliverToBoxAdapter(
+            child: Builder(
+              builder: (context) => Container(
+              padding: EdgeInsets.fromLTRB(
+                0,
+                MediaQuery.paddingOf(context).top + 20,
+                0,
+                20,
               ),
-            ),
-            leading: IconButton(
-              icon: Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.2),
-                  shape: BoxShape.circle,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: gradient,
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                 ),
-                child: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 20),
+                borderRadius: const BorderRadius.only(
+                  bottomLeft: Radius.circular(36),
+                  bottomRight: Radius.circular(36),
+                ),
               ),
-              onPressed: () => Navigator.pop(context),
-            ),
-            actions: [
-              IconButton(
-                icon: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.2),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    contact.isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
-                    color: contact.isFavorite ? AppColors.favoriteGold : Colors.white,
-                    size: 20,
-                  ),
-                ),
-                onPressed: () => contactNotifier.toggleFavorite(contact),
-              ),
-              IconButton(
-                icon: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.2),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.edit_rounded, color: Colors.white, size: 20),
-                ),
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ContactFormScreen(contactToEdit: contact),
-                    ),
-                  );
-                },
-              ),
-              IconButton(
-                icon: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.2),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 20),
-                ),
-                onPressed: () => _confirmDelete(context, ref, contact),
-              ),
-              const SizedBox(width: 8),
-            ],
-            flexibleSpace: FlexibleSpaceBar(
-              background: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: gradient,
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: const BorderRadius.only(
-                    bottomLeft: Radius.circular(36),
-                    bottomRight: Radius.circular(36),
-                  ),
-                ),
-                child: Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const SizedBox(height: 40),
-                      GestureDetector(
-                        onTap: () => _showFullImageDialog(context, contact),
-                        child: Hero(
-                          tag: 'avatar_${contact.id}',
-                          placeholderBuilder: (context, heroSize, child) => child,
-                          child: Material(
-                            color: Colors.transparent,
-                            child: Container(
-                              width: 90,
-                              height: 90,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.white.withValues(alpha: 0.2),
-                                border: Border.all(color: Colors.white, width: 3),
-                                image: contact.photo != null
-                                    ? DecorationImage(
-                                        image: MemoryImage(contact.photo!),
-                                        fit: BoxFit.cover,
-                                      )
-                                    : null,
-                              ),
-                              alignment: Alignment.center,
-                              child: contact.photo == null
-                                  ? Text(
-                                      contact.initials,
-                                      style: AppFonts.poppins(
-                                        fontSize: 32,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.white,
-                                      ),
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    GestureDetector(
+                      onTap: () => _showFullImageDialog(context, contact),
+                      child: Hero(
+                        tag: 'avatar_${contact.id}',
+                        placeholderBuilder: (context, heroSize, child) => child,
+                        child: Material(
+                          color: Colors.transparent,
+                          child: Container(
+                            width: 90,
+                            height: 90,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withValues(alpha: 0.2),
+                              border: Border.all(color: Colors.white, width: 3),
+                              image: contact.photo != null
+                                  ? DecorationImage(
+                                      image: MemoryImage(contact.photo!),
+                                      fit: BoxFit.cover,
                                     )
                                   : null,
                             ),
+                            alignment: Alignment.center,
+                            child: contact.photo == null
+                                ? Text(
+                                    contact.initials,
+                                    style: AppFonts.poppins(
+                                      fontSize: 32,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : null,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
+                    ),
+                    const SizedBox(height: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Text(
+                        contact.displayName,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFonts.poppins(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    if (contact.company != null && contact.company!.isNotEmpty)
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        padding: const EdgeInsets.only(top: 4),
                         child: Text(
-                          contact.displayName,
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          contact.jobTitle != null && contact.jobTitle!.isNotEmpty
+                              ? '${contact.jobTitle} • ${contact.company}'
+                              : contact.company!,
                           style: AppFonts.poppins(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                            fontSize: 13,
+                            color: Colors.white.withValues(alpha: 0.9),
                           ),
                         ),
                       ),
-                      if (contact.company != null && contact.company!.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            contact.jobTitle != null && contact.jobTitle!.isNotEmpty
-                                ? '${contact.jobTitle} • ${contact.company}'
-                                : contact.company!,
-                            style: AppFonts.poppins(
-                              fontSize: 13,
-                              color: Colors.white.withValues(alpha: 0.9),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
+            ),
             ),
           ),
 
           // Body Details directly over login.png background
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 40),
+              padding: EdgeInsets.fromLTRB(16, 20, 16, MediaQuery.paddingOf(context).bottom + 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

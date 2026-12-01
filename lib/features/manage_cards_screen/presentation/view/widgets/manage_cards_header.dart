@@ -1,9 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
-import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
-import 'package:smartcard_flutter/features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
@@ -58,9 +57,9 @@ Widget buildProfileHeader(
 
     final topPadding = showTopBar
         ? (MediaQuery.of(context).padding.top + 8.0)
-        : 16.0;
+        : (MediaQuery.paddingOf(context).top + 16.0);
 
-    return Container(
+    final header = Container(
       width: double.infinity,
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -214,4 +213,12 @@ Widget buildProfileHeader(
           ],
         ),
       );
+
+    if (showTopBar) {
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: header,
+      );
+    }
+    return header;
   }

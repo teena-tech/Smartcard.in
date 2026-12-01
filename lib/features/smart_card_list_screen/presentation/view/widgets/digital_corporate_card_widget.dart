@@ -7,7 +7,6 @@ import 'package:smartcard_flutter/core/utils/app_haptics.dart';
 import 'package:smartcard_flutter/core/utils/intent_launcher.dart';
 import 'package:smartcard_flutter/features/profile_screen/data/models/user_model.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
-import 'package:smartcard_flutter/core/di/workspace_notifier.dart';
 import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
 import 'package:smartcard_flutter/features/profile_screen/presentation/viewmodel/profile_viewmodel.dart';

@@ -8,9 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
-import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
 import 'package:smartcard_flutter/features/profile_screen/data/models/user_model.dart';
-import 'package:smartcard_flutter/features/profile_screen/presentation/viewmodel/profile_viewmodel.dart';
 
 class _FakeAuthViewModel extends AuthViewModel {
   final UserModel _user;

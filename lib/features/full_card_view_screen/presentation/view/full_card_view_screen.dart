@@ -57,23 +57,23 @@ class _FullCardViewScreenState extends State<FullCardViewScreen> with SingleTick
       final hasPermission = await ContactSaverService.requestContactsPermission();
       if (hasPermission) {
         final saved = await ContactSaverService.saveToDevice(widget.scannedContact);
-        if (saved != null && context.mounted) {
+        if (saved != null && mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Contact saved to your phone successfully!'), backgroundColor: Colors.green),
           );
           Navigator.of(context).pop(true);
-        } else if (context.mounted) {
+        } else if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Failed to save contact. Please try again.'), backgroundColor: Colors.redAccent),
           );
         }
-      } else if (context.mounted) {
+      } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Permission denied to save contacts.'), backgroundColor: Colors.orange),
         );
       }
     } catch (e) {
-      if (context.mounted) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Error: $e'), backgroundColor: Colors.redAccent),
         );
@@ -94,6 +94,8 @@ class _FullCardViewScreenState extends State<FullCardViewScreen> with SingleTick
         : 'U';
 
     return Scaffold(
+      extendBody: true,
+      extendBodyBehindAppBar: true,
       backgroundColor: const Color(0xFF0F0F1A),
       appBar: const MasterAppBar(
         titleText: 'Business Profile',
@@ -126,10 +128,16 @@ class _FullCardViewScreenState extends State<FullCardViewScreen> with SingleTick
               ),
             ),
           ),
-          FadeTransition(
+          Builder(
+            builder: (context) => FadeTransition(
             opacity: _fadeAnimation,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+              padding: EdgeInsets.fromLTRB(
+                24.0,
+                MediaQuery.paddingOf(context).top + 16.0,
+                24.0,
+                16.0,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -287,6 +295,7 @@ class _FullCardViewScreenState extends State<FullCardViewScreen> with SingleTick
                 ],
               ),
             ),
+          ),
           ),
         ],
       ),

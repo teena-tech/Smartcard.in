@@ -8,7 +8,6 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/app_contact.dart';
 import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_notifier.dart';
 import 'package:smartcard_flutter/features/groups_screen/presentation/viewmodel/group_notifier.dart';
-import 'package:smartcard_flutter/features/login_screen/data/repositories/auth_repository.dart';
 import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
 import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_viewmodel.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';

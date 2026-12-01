@@ -9,11 +9,6 @@ import 'package:smartcard_flutter/core/utils/responsive.dart';
 import 'package:smartcard_flutter/core/utils/permission_helper.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/app_contact.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_contact_model.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_notifier.dart';
-import 'package:smartcard_flutter/features/groups_screen/presentation/viewmodel/group_notifier.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_viewmodel.dart';
-import 'package:smartcard_flutter/features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
 
 import 'package:smartcard_flutter/features/contacts_screen/presentation/view/widgets/alphabet_scroll_bar.dart';
 import 'package:smartcard_flutter/core/widgets/contact_tile.dart';
@@ -411,7 +406,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
     final colors = ref.watch(themeViewModelProvider).colors;
 
     final dashboardViewModel = ref.watch(dashboardViewModelProvider);
-    if (dashboardViewModel != null && dashboardViewModel.currentIndex == 4 && !_hasCheckedPermissionOnActive) {
+    if (dashboardViewModel.currentIndex == 4 && !_hasCheckedPermissionOnActive) {
       _checkAndRequestContactPermissionIfActive();
     }
 
@@ -1001,6 +996,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
                       controller: _phoneScrollController,
                       physics: const AlwaysScrollableScrollPhysics(),
                       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 12),
                       itemCount: listItems.length,
                       itemBuilder: (context, index) {
                         final item = listItems[index];
@@ -1035,7 +1031,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
                         } else if (item is ContactTileItem) {
                           final contact = item.contact;
                           return Padding(
-                            padding: EdgeInsets.only(right: showAlphabetBar ? 26.0 : 8.0),
+                            padding: EdgeInsets.only(right: showAlphabetBar ? 20.0 : 4.0),
                             child: ContactTile(
                               contact: contact,
                               enableHero: _selectedTabIndex == 0,
@@ -1333,6 +1329,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
                   controller: controller,
                   physics: const AlwaysScrollableScrollPhysics(),
                   keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 12),
                   itemCount: scannedListItems.length,
                   itemBuilder: (context, index) {
                     final item = scannedListItems[index];
@@ -1367,7 +1364,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
                     } else if (item is ScannedTileItem) {
                       final contact = item.contact;
                       return Padding(
-                        padding: EdgeInsets.only(right: showAlphabetBar ? 26.0 : 8.0),
+                        padding: EdgeInsets.only(right: showAlphabetBar ? 20.0 : 4.0),
                         child: ContactListTile(
                           contact: contact,
                           enableHero: isSmartCard ? _selectedTabIndex == 1 : _selectedTabIndex == 2,
@@ -1435,36 +1432,47 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
     required bool isSelected,
     required VoidCallback onTap,
   }) {
-    return FilterChip(
-      label: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (leadingIcon != null) ...[
-            leadingIcon,
-            const SizedBox(width: 4),
-          ],
-          Text(
-            label,
-            style: AppFonts.poppins(
-              fontSize: 12,
-              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-              color: isSelected ? Colors.white : null,
-            ),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
-      labelPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
-      visualDensity: const VisualDensity(horizontal: -3, vertical: -3),
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      selected: isSelected,
-      onSelected: (_) => onTap(),
-      selectedColor: AppColors.primary,
-      showCheckmark: false,
-      shape: RoundedRectangleBorder(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isSelected
+        ? AppColors.primary
+        : (isDark ? Colors.white.withValues(alpha: 0.08) : Colors.white);
+    final borderColor = isSelected
+        ? AppColors.primary
+        : Colors.grey.withValues(alpha: 0.25);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(
-          color: isSelected ? AppColors.primary : Colors.grey.withValues(alpha: 0.2),
+        child: Container(
+          height: 30,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: borderColor),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (leadingIcon != null) ...[
+                leadingIcon,
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: AppFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  color: isSelected
+                      ? Colors.white
+                      : (isDark ? Colors.white : const Color(0xFF1F2937)),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -68,6 +68,8 @@ class _QrLandingScreenState extends ConsumerState<QrLandingScreen> {
     final contact = widget.contact;
     final scannedContact = widget.scannedContact;
     return Scaffold(
+      extendBody: true,
+      extendBodyBehindAppBar: true,
       backgroundColor: const Color(0xFF0F0F1A),
       appBar: const MasterAppBar(
         style: MasterHeaderStyle.transparent,

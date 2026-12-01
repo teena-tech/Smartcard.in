@@ -10,22 +10,18 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/contact_model.dart';
 import 'package:smartcard_flutter/features/profile_screen/data/models/user_model.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
-import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
-import 'package:smartcard_flutter/features/messages_screen/presentation/viewmodel/message_viewmodel.dart';
-import 'package:smartcard_flutter/features/profile_screen/presentation/viewmodel/profile_viewmodel.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/services/vcard_photo_service.dart';
 import 'package:smartcard_flutter/core/utils/file_downloader.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
 import 'package:smartcard_flutter/core/utils/responsive.dart';
+import 'package:smartcard_flutter/core/widgets/carousel_dot_indicator.dart';
 import 'package:smartcard_flutter/features/my_cards_screen/presentation/view/widgets/common_drawer.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
 
@@ -89,21 +85,22 @@ class MyCardsScreen extends ConsumerStatefulWidget {
 class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
   final Map<int, GlobalKey> _contactQrKeys = {};
   final Map<int, GlobalKey> _webQrKeys = {};
-  late final PageController _pageController;
+  late final PageController _loopController;
+  late final PageController _singleController;
 
-  /// Local page index — driven only by user's own swipe.
+  /// Local page index — driven only by user's own swipe or dot tap.
   int _page = 0;
 
-  /// Virtual page multiplier for infinite loop effect.
+  /// Virtual page multiplier for infinite manual loop effect.
   static const int _kMultiplier = 10000;
+  static const int _kBasePage = _kMultiplier ~/ 2;
 
   @override
   void initState() {
     super.initState();
-    // Start in the middle of the virtual list for infinite loop in both directions.
-    _pageController = PageController(
-      initialPage: _kMultiplier ~/ 2,
-    );
+    // Start in the middle of the virtual list for infinite manual loop in both directions.
+    _loopController = PageController(initialPage: _kBasePage);
+    _singleController = PageController(initialPage: 0);
     _page = 0;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -117,8 +114,31 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
 
   @override
   void dispose() {
-    _pageController.dispose();
+    _loopController.dispose();
+    _singleController.dispose();
     super.dispose();
+  }
+
+  int _realIndexForVirtual(int virtual, int count) {
+    if (count <= 1) return 0;
+    final delta = virtual - _kBasePage;
+    return ((delta % count) + count) % count;
+  }
+
+  void _animateToCard(int targetIndex, int count) {
+    if (count <= 1 || !_loopController.hasClients) return;
+    final currentVirtual = _loopController.page?.round() ?? (_kBasePage + _page);
+    final currentReal = _realIndexForVirtual(currentVirtual, count);
+    if (currentReal == targetIndex) return;
+    var delta = targetIndex - currentReal;
+    if (delta.abs() > count / 2) {
+      delta = delta > 0 ? delta - count : delta + count;
+    }
+    _loopController.animateToPage(
+      currentVirtual + delta,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeInOut,
+    );
   }
 
   GlobalKey _getContactQrKey(int index) =>
@@ -398,10 +418,25 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
           data: qrContent,
           version: QrVersions.auto,
           errorCorrectionLevel: QrErrorCorrectLevel.M,
-          color: const Color(0xFF20263A),
-          emptyColor: Colors.white,
+          eyeStyle: const QrEyeStyle(
+            eyeShape: QrEyeShape.square,
+            color: Color(0xFF20263A),
+          ),
+          dataModuleStyle: const QrDataModuleStyle(
+            dataModuleShape: QrDataModuleShape.square,
+            color: Color(0xFF20263A),
+          ),
         );
-        final picData = await painter.toImageData(1024);
+        final recorder = ui.PictureRecorder();
+        final canvas = ui.Canvas(recorder);
+        const qrSize = 1024.0;
+        canvas.drawRect(
+          const ui.Rect.fromLTWH(0, 0, qrSize, qrSize),
+          ui.Paint()..color = Colors.white,
+        );
+        painter.paint(canvas, const ui.Size(qrSize, qrSize));
+        final qrImage = await recorder.endRecording().toImage(1024, 1024);
+        final picData = await qrImage.toByteData(format: ui.ImageByteFormat.png);
         if (picData != null) {
           bytes = picData.buffer.asUint8List();
         }
@@ -580,23 +615,28 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
         if (_page >= cards.length) {
           _page = cards.length - 1;
         }
+        final activeController = cards.length > 1 ? _loopController : _singleController;
 
         final body = Column(
           children: [
-            const SizedBox(height: 12),
-            // ── Swipeable card area (horizontal between cards) ─────────────
+            Builder(
+              builder: (context) => SizedBox(height: MediaQuery.paddingOf(context).top + 4),
+            ),
+            // ── Swipeable card area (manual horizontal loop only, no auto-scroll) ──
             Expanded(
               child: PageView.builder(
-                controller: _pageController,
+                key: ValueKey('share_pv_${cards.length > 1 ? 'loop' : 'single'}'),
+                controller: activeController,
                 physics: const PageScrollPhysics(),
                 itemCount: cards.length > 1 ? _kMultiplier : 1,
-                onPageChanged: (virtual) =>
-                    setState(() => _page = (virtual % cards.length).toInt()),
+                onPageChanged: (virtual) => setState(
+                  () => _page = _realIndexForVirtual(virtual, cards.length),
+                ),
                 itemBuilder: (_, virtual) {
-                  final i = cards.length > 1 ? virtual % cards.length : 0;
+                  final i = _realIndexForVirtual(virtual, cards.length);
                   final card = cards[i];
-                  final contactKey = _getContactQrKey(i);
-                  final webKey = _getWebQrKey(i);
+                  final contactKey = _getContactQrKey(virtual);
+                  final webKey = _getWebQrKey(virtual);
                   final primaryPhone = _extractPrimaryPhone(card, user: user);
                   final designation = _resolveDesignation(card, user: user);
                   final profileImageUrl = _resolveProfileImage(card, cards, user: user);
@@ -609,7 +649,7 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
                   );
 
                   final qrPage = _CardQrPage(
-                    key: ValueKey('card_$i'),
+                    key: ValueKey('card_${virtual}_$i'),
                     card: card,
                     primaryPhone: primaryPhone,
                     designation: designation,
@@ -634,13 +674,13 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
                   if (cards.length <= 1) return qrPage;
 
                   return AnimatedBuilder(
-                    animation: _pageController,
+                    animation: activeController,
                     child: qrPage,
                     builder: (context, child) {
                       double pageOffset = 0.0;
-                      if (_pageController.position.haveDimensions) {
+                      if (activeController.position.haveDimensions) {
                         final currentPage =
-                            _pageController.page ?? _pageController.initialPage.toDouble();
+                            activeController.page ?? activeController.initialPage.toDouble();
                         pageOffset = (virtual - currentPage).clamp(-1.0, 1.0);
                       }
                       final angleY = pageOffset * 0.48;
@@ -661,6 +701,18 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
                 },
               ),
             ),
+            if (cards.isNotEmpty)
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 2, bottom: 8),
+                  child: CarouselDotIndicator(
+                    count: cards.length,
+                    currentIndex: _page,
+                    onDotTap: (index) => _animateToCard(index, cards.length),
+                  ),
+                ),
+              ),
           ],
         );
 
@@ -681,6 +733,7 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
     );
     if (widget.isStandalone) {
       return Scaffold(
+        extendBodyBehindAppBar: true,
         backgroundColor: Colors.transparent,
         drawer: const CommonDrawer(currentRoute: 'My Cards'),
         appBar: const MasterAppBar(
@@ -1116,19 +1169,19 @@ class _CardQrPageState extends ConsumerState<_CardQrPage> with TickerProviderSta
                     ],
                   )
                 : Container(
-                    width: 8,
-                    height: 8,
+                    width: 9,
+                    height: 9,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.white,
+                      color: CarouselDotIndicator.defaultSilver,
                       border: Border.all(
-                        color: Colors.black.withValues(alpha: 0.24),
+                        color: const Color(0xFF949CA8).withValues(alpha: 0.75),
                         width: 1.0,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.16),
-                          blurRadius: 4,
+                          color: Colors.black.withValues(alpha: 0.14),
+                          blurRadius: 3,
                           offset: const Offset(0, 1),
                         ),
                       ],

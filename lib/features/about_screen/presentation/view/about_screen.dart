@@ -329,7 +329,12 @@ class AboutScreen extends ConsumerWidget {
       ),
       child: ResponsiveCenter(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
+        padding: EdgeInsets.fromLTRB(
+          24.0,
+          MediaQuery.paddingOf(context).top + 24.0,
+          24.0,
+          24.0,
+        ),
         child: Column(
           children: [
             const SizedBox(height: 12),

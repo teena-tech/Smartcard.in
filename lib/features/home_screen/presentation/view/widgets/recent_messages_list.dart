@@ -4,9 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
-import 'package:smartcard_flutter/features/messages_screen/presentation/viewmodel/message_viewmodel.dart';
-import 'package:smartcard_flutter/features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';
 import 'package:smartcard_flutter/features/messages_screen/presentation/view/messages_screen.dart';
 
 class RecentMessagesList extends ConsumerWidget {

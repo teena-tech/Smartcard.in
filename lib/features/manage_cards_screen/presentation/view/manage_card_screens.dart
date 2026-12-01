@@ -9,10 +9,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart'
     hide ImageSource;
-import 'package:smartcard_flutter/features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
-import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
-import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
@@ -22,9 +18,9 @@ import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view
 import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view/widgets/manage_cards_video_widget.dart';
 import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view/widgets/image_confirm_sheet.dart';
 import 'package:smartcard_flutter/core/widgets/image_cropper_widget.dart';
-import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
 import 'package:smartcard_flutter/core/widgets/global_bottom_nav.dart';
 import 'package:smartcard_flutter/core/widgets/lottie_loader.dart';
+import 'package:smartcard_flutter/core/widgets/whatsapp_logo_icon.dart';
 
 class ManageCardsScreen extends ConsumerStatefulWidget {
   final bool isTab;
@@ -88,7 +84,7 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
         maxWidth: 1024,
         maxHeight: 1024,
       );
-      if (picked == null || !context.mounted) return;
+      if (picked == null || !mounted) return;
 
       final viewModel = ref.read(cardViewModelProvider.notifier);
       CroppedFile? croppedFile;
@@ -103,7 +99,7 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
           context: context,
         );}
 
-      if (croppedFile != null && context.mounted) {
+      if (croppedFile != null && mounted) {
         final bool? confirmed = await showModalBottomSheet<bool>(
           context: context,
           isScrollControlled: true,
@@ -124,7 +120,7 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
           ),
         );
 
-        if (confirmed == true && context.mounted) {
+        if (confirmed == true && mounted) {
           showGeneralDialog(
             context: context,
             barrierDismissible: false,
@@ -136,7 +132,7 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                   : 'Company logo uploaded!',
             ),
           );}}} catch (e) {
-      if (context.mounted) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to update image: $e'),
@@ -291,157 +287,6 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
     ).then((_) {
       viewModel.closeSection(keepChanges: false);});}
 
-  Widget _buildSuspendButton(BuildContext context, CardViewModel viewModel, {bool asLink = false}) {
-    final color = viewModel.isSuspended ? Colors.green : Colors.orange;
-    final icon = Icon(
-      viewModel.isSuspended ? Icons.play_circle_outline : Icons.pause_circle_outline,
-      size: 18,
-      color: asLink ? color : Colors.white,
-    );
-    final label = Text(
-      viewModel.isSuspended ? 'Unsuspend' : 'Suspend',
-      style: TextStyle(
-        color: asLink ? color : Colors.white,
-        fontWeight: asLink ? FontWeight.w600 : FontWeight.normal,
-      ),
-    );
-
-    final onPressed = viewModel.isBusy
-        ? null
-        : () {
-            showDialog(
-              context: context,
-              builder: (ctx) => AlertDialog(
-                title: Text(viewModel.isSuspended ? 'Unsuspend Card' : 'Suspend Card'),
-                content: Text(
-                  viewModel.isSuspended
-                      ? 'Are you sure you want to unsuspend this card? It will become active again.'
-                      : 'Are you sure you want to suspend this card? All actions will be disabled until unsuspended.',
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Cancel'),
-                  ),
-                  ElevatedButton(
-                    onPressed: () async {
-                      Navigator.pop(ctx);
-                      await viewModel.handleToggleSuspension();},
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: color,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    ),
-                    child: Text(viewModel.isSuspended ? 'Unsuspend' : 'Suspend'),
-                  ),
-                ],
-              ),
-            );};
-
-    if (asLink) {
-      return TextButton.icon(
-        style: TextButton.styleFrom(
-          foregroundColor: color,
-          backgroundColor: color.withValues(alpha: 0.1),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: color.withValues(alpha: 0.4), width: 1),
-          ),
-        ),
-        onPressed: onPressed,
-        icon: icon,
-        label: label,
-      );}
-
-    return ElevatedButton.icon(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: color,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      ),
-      onPressed: onPressed,
-      icon: icon,
-      label: label,
-    );}
-
-  Widget _buildDeleteButton(BuildContext context, CardViewModel viewModel, {bool asLink = false}) {
-    final color = AppColors.primaryRed;
-    final icon = Icon(
-      Icons.delete_outline,
-      size: 18,
-      color: asLink ? color : Colors.white,
-    );
-    final label = Text(
-      'Delete Card',
-      style: TextStyle(
-        color: asLink ? color : Colors.white,
-        fontWeight: asLink ? FontWeight.w600 : FontWeight.normal,
-      ),
-    );
-
-    final onPressed = viewModel.isBusy
-        ? null
-        : () {
-            showDialog(
-              context: context,
-              builder: (ctx) => AlertDialog(
-                title: const Text('Delete Card'),
-                content: const Text(
-                  'Are you sure you want to delete this card? This action cannot be undone.',
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Cancel'),
-                  ),
-                  ElevatedButton(
-                    onPressed: () async {
-                      Navigator.pop(ctx);
-                      await viewModel.handleDeleteCard();
-                      if (context.mounted) {
-                        try {
-                          ref.read(dashboardViewModelProvider.notifier).setIndex(2);} catch (_) {}}},
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryRed,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    ),
-                    child: const Text('Delete'),
-                  ),
-                ],
-              ),
-            );};
-
-    if (asLink) {
-      return TextButton.icon(
-        style: TextButton.styleFrom(
-          foregroundColor: color,
-          backgroundColor: color.withValues(alpha: 0.1),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: color.withValues(alpha: 0.4), width: 1),
-          ),
-        ),
-        onPressed: onPressed,
-        icon: icon,
-        label: label,
-      );}
-
-    return ElevatedButton.icon(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: AppColors.primaryRed,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      ),
-      onPressed: onPressed,
-      icon: icon,
-      label: label,
-    );}
-
   @override
   Widget build(BuildContext context) {
     final themeViewModel = ref.watch(themeViewModelProvider);
@@ -519,6 +364,7 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
         : '';
 
     return Scaffold(
+      extendBody: true,
       backgroundColor: Colors.transparent,
       appBar: null,
       bottomNavigationBar: const GlobalBottomNav(),
@@ -652,6 +498,7 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                             _resolveImgUrl,
                             _showEditSheet,
                             isOrganization: isOrganization,
+                            showTopBar: !widget.isTab,
                           ),
 
                           Transform.translate(
@@ -950,14 +797,13 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                                             .entries
                                             .map(
                                               (e) => buildFieldRow(
-                                                faIcon: FontAwesomeIcons.whatsapp,
+                                                customIcon: const WhatsAppLogoIcon(
+                                                  size: 24,
+                                                ),
                                                 label:
                                                     'WhatsApp${e.key > 0 ? " ${e.key + 1}" : ""}',
                                                 value: e.value,
-                                                iconColor: const Color(
-                                                  0xFFD32F2F,
-                                                ),
-                                                iconBg: const Color(0xFFFCF0F0),
+                                                iconBg: const Color(0xFFE8F5E9),
                                               ),
                                             ),
                                       ],
@@ -982,6 +828,7 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                                     colors: colors,
                                     isEditable: !isOrganization,
                                     child: GridView.count(
+                                      padding: EdgeInsets.zero,
                                       shrinkWrap: true,
                                       physics: const NeverScrollableScrollPhysics(),
                                       crossAxisCount: 2,
@@ -1076,6 +923,7 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                                      colors: colors,
                                      isEditable: !isOrganization,
                                      child: GridView.builder(
+                                       padding: EdgeInsets.zero,
                                        shrinkWrap: true,
                                        physics: const NeverScrollableScrollPhysics(),
                                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(

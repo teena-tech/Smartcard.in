@@ -3,11 +3,6 @@ import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:flutter/material.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
-import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
-import 'package:smartcard_flutter/features/profile_screen/presentation/viewmodel/profile_viewmodel.dart';
-import 'package:smartcard_flutter/features/subscription_screen/presentation/viewmodel/subscription_viewmodel.dart';
-import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/utils/responsive.dart';
 import 'package:smartcard_flutter/core/widgets/global_bottom_nav.dart';
@@ -543,7 +538,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                                           if (userId != null && _couponController.text.trim().isNotEmpty) {
                                             await ref.read(subscriptionViewModelProvider.notifier).applyCoupon(userId, _couponController.text.trim());
                                             final updatedVm = ref.read(subscriptionViewModelProvider);
-                                            if (mounted) {
+                                            if (context.mounted) {
                                               if (updatedVm.appliedCoupon != null && updatedVm.appliedCoupon!.success) {
                                                 ScaffoldMessenger.of(context).showSnackBar(
                                                   SnackBar(
@@ -742,6 +737,8 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
     }
 
     return Scaffold(
+      extendBody: true,
+      extendBodyBehindAppBar: true,
       backgroundColor: colors.backgroundStart,
       appBar: MasterAppBar(
         titleText: 'Subscription',
@@ -758,11 +755,18 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
           ),
         ),
         child: ResponsiveCenter(
-          child: RefreshIndicator(
+          child: Builder(
+            builder: (context) => RefreshIndicator(
+            edgeOffset: MediaQuery.paddingOf(context).top,
             onRefresh: _loadSubscription,
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                MediaQuery.paddingOf(context).top + 16,
+                16,
+                16,
+              ),
             child: Consumer(builder: (context, ref, child) {
   final vm = ref.watch(subscriptionViewModelProvider);
                 final displayName = user?.displayName ?? 'User';
@@ -973,7 +977,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                                           if (userId != null && _couponController.text.trim().isNotEmpty) {
                                             await ref.read(subscriptionViewModelProvider.notifier).applyCoupon(userId, _couponController.text.trim());
                                             final updatedVm = ref.read(subscriptionViewModelProvider);
-                                            if (mounted) {
+                                            if (context.mounted) {
                                               if (updatedVm.appliedCoupon != null && updatedVm.appliedCoupon!.success) {
                                                 ScaffoldMessenger.of(context).showSnackBar(
                                                   SnackBar(
@@ -1183,6 +1187,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
             ),
           ),
         ),
+      ),
       ),
       ),
       bottomNavigationBar: const GlobalBottomNav(),

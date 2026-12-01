@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
-import 'package:smartcard_flutter/core/constants/app_theme.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';
 import 'package:smartcard_flutter/core/widgets/circular_profile_avatar.dart';
@@ -74,7 +73,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
       ),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+        padding: EdgeInsets.fromLTRB(
+          20.0,
+          MediaQuery.paddingOf(context).top + 16.0,
+          20.0,
+          16.0,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -319,7 +323,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   Switch.adaptive(
                     value: isDark,
-                    activeColor: primaryRed,
+                    activeThumbColor: primaryRed,
                     onChanged: (val) {
                       ref.read(themeViewModelProvider.notifier).setTheme(
                             val ? AppThemeMode.dark : AppThemeMode.light,

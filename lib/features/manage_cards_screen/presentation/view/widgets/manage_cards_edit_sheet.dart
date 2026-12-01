@@ -6,10 +6,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:smartcard_flutter/core/utils/international_phone_helper.dart';
 import 'package:smartcard_flutter/features/profile_screen/presentation/view/widgets/country_code_dropdown_dialog.dart';
-import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
+import 'package:smartcard_flutter/core/widgets/whatsapp_logo_icon.dart';
 import 'package:smartcard_flutter/features/manage_card_edit_all_screen/presentation/view/widgets/rich_text_editor_widget.dart';
 import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view/widgets/manage_cards_video_widget.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/video_item.dart';
@@ -116,14 +115,20 @@ class _SectionEditSheetState extends ConsumerState<SectionEditSheet> {
     final emails = details.companyEmails.isEmpty ? [''] : details.companyEmails;
     final phones = details.contactNumbers.isEmpty ? [''] : details.contactNumbers.map((p) {
       var raw = p.trim();
-      if (raw.startsWith('+91')) raw = raw.substring(3).trim();
-      else if (raw.startsWith('91') && raw.length > 10) raw = raw.substring(2).trim();
+      if (raw.startsWith('+91')) {
+        raw = raw.substring(3).trim();
+      } else if (raw.startsWith('91') && raw.length > 10) {
+        raw = raw.substring(2).trim();
+      }
       return raw;
     }).toList();
     final whatsapps = details.whatsappNumbers.isEmpty ? [''] : details.whatsappNumbers.map((w) {
       var raw = w.trim();
-      if (raw.startsWith('+91')) raw = raw.substring(3).trim();
-      else if (raw.startsWith('91') && raw.length > 10) raw = raw.substring(2).trim();
+      if (raw.startsWith('+91')) {
+        raw = raw.substring(3).trim();
+      } else if (raw.startsWith('91') && raw.length > 10) {
+        raw = raw.substring(2).trim();
+      }
       return raw;
     }).toList();
 
@@ -307,7 +312,8 @@ class _SectionEditSheetState extends ConsumerState<SectionEditSheet> {
 
     final themeViewModel = ref.watch(themeViewModelProvider);
     final colors = themeViewModel.colors;
-    final viewModel = ref.watch(cardViewModelProvider.notifier);
+    ref.watch(cardViewModelProvider);
+    final viewModel = ref.read(cardViewModelProvider.notifier);
 
     return AnimatedPadding(
       duration: const Duration(milliseconds: 150),
@@ -794,13 +800,15 @@ class _SectionEditSheetState extends ConsumerState<SectionEditSheet> {
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
-              onPressed: () async {
-                final List<XFile> images = await _picker.pickMultiImage();
-                if (images.isNotEmpty) {
-                  await viewModel.handleUploadGalleryImages(images);
-                  setState(() {});
-                }
-              },
+              onPressed: viewModel.isBusy
+                  ? null
+                  : () async {
+                      final List<XFile> images = await _picker.pickMultiImage();
+                      if (images.isNotEmpty) {
+                        await viewModel.handleUploadGalleryImages(images);
+                        if (mounted) setState(() {});
+                      }
+                    },
               icon: const Icon(Icons.add_photo_alternate),
               label: const Text('Select from Gallery'),
             ),
@@ -842,7 +850,7 @@ class _SectionEditSheetState extends ConsumerState<SectionEditSheet> {
                         child: GestureDetector(
                           onTap: () async {
                             await viewModel.handleRemoveGalleryImage(photo);
-                            setState(() {});
+                            if (mounted) setState(() {});
                           },
                           child: Container(
                             padding: const EdgeInsets.all(2),
@@ -1301,7 +1309,7 @@ class _SectionEditSheetState extends ConsumerState<SectionEditSheet> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Colors.black, width: 1.4),
+                    borderSide: const BorderSide(color: AppColors.primaryRed, width: 1.4),
                   ),
                 ),
               ),
@@ -1311,8 +1319,8 @@ class _SectionEditSheetState extends ConsumerState<SectionEditSheet> {
               height: 54,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.black,
-                  foregroundColor: Colors.white,
+                  backgroundColor: AppColors.primaryRed,
+                  foregroundColor: const Color(0xFFDADDE2),
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -1324,8 +1332,8 @@ class _SectionEditSheetState extends ConsumerState<SectionEditSheet> {
                   'Add',
                   style: AppFonts.poppins(
                     fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFFDADDE2),
                   ),
                 ),
               ),
@@ -1631,149 +1639,18 @@ class _SectionEditSheetState extends ConsumerState<SectionEditSheet> {
                     width: 1.6,
                   ),
                 ),
-                prefixIconConstraints: const BoxConstraints(minWidth: 28, maxWidth: 32, minHeight: 24),
+                prefixIconConstraints: BoxConstraints(
+                  minWidth: isWhatsApp ? 40 : 28,
+                  maxWidth: isWhatsApp ? 42 : 32,
+                  minHeight: 24,
+                ),
                 prefixIcon: Padding(
-                  padding: const EdgeInsets.only(left: 9, right: 4),
+                  padding: EdgeInsets.only(left: 10, right: isWhatsApp ? 6 : 4),
                   child: isWhatsApp
-                      ? const FaIcon(FontAwesomeIcons.whatsapp, size: 17, color: Color(0xFF25D366))
+                      ? const WhatsAppLogoIcon(size: 24)
                       : const Icon(Icons.phone_rounded, size: 17, color: AppColors.primaryRed),
                 ),
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// WhatsApp-branded field with real WhatsApp logo icon
-  Widget _buildWhatsAppField({
-    required TextEditingController controller,
-    required AppColors colors,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 18.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Label
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8.0, left: 2.0),
-            child: Text(
-              'WhatsApp Number',
-              style: AppFonts.poppins(
-                color: const Color(0xFF4A4E5C),
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          // Input field
-          TextFormField(
-            controller: controller,
-            keyboardType: TextInputType.phone,
-            maxLength: 10,
-            validator: (v) => v!.trim().isNotEmpty && v.trim().length != 10
-                ? 'Must be 10 digits'
-                : null,
-            style: AppFonts.poppins(
-              color: const Color(0xFF1A1A1A),
-              fontSize: 15,
-            ),
-            decoration: InputDecoration(
-              hintText: 'Enter 10-digit number',
-              hintStyle:
-                  AppFonts.poppins(color: Colors.grey.shade400, fontSize: 14),
-              counterText: '',
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                    color: AppColors.primaryRed.withValues(alpha: 0.3),
-                    width: 1.5),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide:
-                    const BorderSide(color: AppColors.primaryRed, width: 2),
-              ),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-
-  /// Branded contact input field with coloured icon prefix
-
-  Widget _buildContactField({
-    required TextEditingController controller,
-    required String label,
-    required String hint,
-    required IconData icon,
-    required Color iconColor,
-    required Color iconBg,
-    required TextInputType keyboardType,
-    required AppColors colors,
-    int? maxLength,
-    String? Function(String?)? validator,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 18.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Label
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8.0, left: 2.0),
-            child: Text(
-              label,
-              style: AppFonts.poppins(
-                color: const Color(0xFF4A4E5C),
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          // Input
-          TextFormField(
-            controller: controller,
-            keyboardType: keyboardType,
-            maxLength: maxLength,
-            validator: validator,
-            style: AppFonts.poppins(
-              color: const Color(0xFF1A1A1A),
-              fontSize: 15,
-            ),
-            decoration: InputDecoration(
-              hintText: hint,
-              hintStyle:
-                  AppFonts.poppins(color: Colors.grey.shade400, fontSize: 14),
-              counterText: '',
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: iconBg.withValues(alpha: 0.3), width: 1.5),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: iconBg, width: 2),
-              ),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
             ),
           ),
         ],

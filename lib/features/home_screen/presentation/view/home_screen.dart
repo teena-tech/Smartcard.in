@@ -4,20 +4,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
-import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
 import 'package:smartcard_flutter/core/widgets/global_bottom_nav.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
-import 'package:smartcard_flutter/features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';
-import 'package:smartcard_flutter/features/profile_screen/presentation/viewmodel/profile_viewmodel.dart';
-import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_viewmodel.dart';
-import 'package:smartcard_flutter/features/messages_screen/presentation/viewmodel/message_viewmodel.dart';
 import 'package:smartcard_flutter/core/widgets/premium_card_widget.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/view/widgets/statistics_grid.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/view/widgets/recent_activity_list.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/view/widgets/recent_messages_list.dart';
-import 'package:smartcard_flutter/core/di/app_loading_notifier.dart';
 import 'package:smartcard_flutter/core/widgets/profile_menu_bottom_sheet.dart';
 import 'package:smartcard_flutter/core/widgets/lottie_loader.dart';
 import 'package:smartcard_flutter/features/smart_scanner_screen/presentation/view/smart_scanner_screen.dart';
@@ -32,12 +24,11 @@ import 'package:smartcard_flutter/features/support_chat_screen/presentation/view
 import 'package:smartcard_flutter/features/settings_screen/presentation/view/settings_screen.dart';
 import 'package:smartcard_flutter/features/about_screen/presentation/view/about_screen.dart';
 import 'package:smartcard_flutter/core/utils/responsive.dart';
+import 'package:smartcard_flutter/core/widgets/carousel_dot_indicator.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/view/widgets/auto_loop_carousel.dart';
-import 'package:smartcard_flutter/features/subscription_screen/presentation/viewmodel/subscription_viewmodel.dart';
 import 'package:smartcard_flutter/core/widgets/premium_upgrade_dialog.dart';
 import 'package:share_plus/share_plus.dart';
 
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_notifier.dart';
 import 'package:smartcard_flutter/core/services/reactive_contact_sync_service.dart';
 import 'package:smartcard_flutter/core/services/app_update_service.dart';
 
@@ -165,7 +156,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     final List<Widget> pages = [
       _HomeBody(
         onProfileTap: () => ProfileMenuBottomSheet.show(context),
-        onScanTap: () => dashboardViewModel.setIndex(1),
+        onScanTap: () => ref.read(dashboardViewModelProvider.notifier).setIndex(1),
         onShareTap: () async {
           final cardVm = ref.read(cardViewModelProvider.notifier);
           final profileVm = ref.read(profileViewModelProvider.notifier);
@@ -173,12 +164,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
           final targetUserId = profileVm.user?.id ?? currentCard?.accountUserId.toString() ?? '';
           if (currentCard != null) {
             final url = currentCard.qrData.isNotEmpty ? currentCard.qrData : 'https://thesmartcards.in/profile/${currentCard.userId}';
-            await Share.share(url);
+            await SharePlus.instance.share(ShareParams(text: url));
             profileVm.incrementShareCount(targetUserId);
           } else if (cardVm.cards.isNotEmpty) {
             final card = cardVm.cards.first;
             final url = card.qrData.isNotEmpty ? card.qrData : 'https://thesmartcards.in/profile/${card.userId}';
-            await Share.share(url);
+            await SharePlus.instance.share(ShareParams(text: url));
             profileVm.incrementShareCount(targetUserId);
           } else {
             ScaffoldMessenger.of(context).showSnackBar(
@@ -200,16 +191,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
       const new_manage_cards.ManageCardsScreen(isTab: true),
     ];
 
-    return WillPopScope(
-      onWillPop: () async {
-        if (dashboardViewModel.currentIndex != 0) {
+    return PopScope(
+      canPop: dashboardViewModel.currentIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && dashboardViewModel.currentIndex != 0) {
           ref.read(dashboardViewModelProvider.notifier).setIndex(0);
-          return false;
         }
-        return true;
       },
       child: Scaffold(
         key: _scaffoldKey,
+        extendBody: true,
+        extendBodyBehindAppBar: true,
         backgroundColor: dashboardViewModel.currentIndex == 1
             ? Colors.black
             : colors.backgroundStart,
@@ -338,9 +330,11 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
 
     return RefreshIndicator(
       onRefresh: _handleRefresh,
+      edgeOffset: MediaQuery.paddingOf(context).top,
       color: AppColors.primaryRed,
       child: ResponsiveCenter(
         child: SingleChildScrollView(
+          padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
           physics: const AlwaysScrollableScrollPhysics(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -461,13 +455,16 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
                         viewportFraction: 0.9,
                         autoScroll: widget.isActive, // stop timer when not on home tab
                         onPageChanged: (realIndex) {
-                          cardViewModel.setCurrentIndex(realIndex);
+                          ref.read(cardViewModelProvider.notifier).setCurrentIndex(
+                                realIndex,
+                                loadDetails: false,
+                              );
                         },
                         itemBuilder: (context, realIndex, virtualIndex) {
                           final card = cardViewModel.cards[realIndex];
                           void handleCardTap() {
                             ref.read(profileViewModelProvider.notifier).incrementCardViews(card.accountUserId.toString());
-                            cardViewModel.setCurrentIndex(realIndex);
+                            ref.read(cardViewModelProvider.notifier).setCurrentIndex(realIndex);
                             ref.read(dashboardViewModelProvider.notifier).setIndex(9); // Navigate to Shared Card Screen
                           }
                           return PremiumCardWidget(
@@ -478,21 +475,12 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: List.generate(
-                        cardViewModel.cards.length,
-                        (index) => AnimatedContainer(
-                          duration: const Duration(milliseconds: 300),
-                          margin: const EdgeInsets.symmetric(horizontal: 4),
-                          width: cardViewModel.currentIndex == index ? 24 : 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: cardViewModel.currentIndex == index ? AppColors.primaryRed : colors.muted.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
-                      ),
+                    CarouselDotIndicator(
+                      count: cardViewModel.cards.length,
+                      currentIndex: cardViewModel.currentIndex,
+                      onDotTap: (index) => ref
+                          .read(cardViewModelProvider.notifier)
+                          .setCurrentIndex(index, loadDetails: false),
                     ),
                     const SizedBox(height: 8),
                     // Removed CardActionsBar
@@ -513,7 +501,7 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               StatisticsGrid(
                 userId: profile?.id,
                 totalCards: cardViewModel.cards.length,
@@ -522,7 +510,7 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
                 scannedCards: contactViewModel.scannedContactsCount,
               ),
 
-              const SizedBox(height: 32),
+              const SizedBox(height: 20),
 
               // 5. Recent Messages Section
               Padding(

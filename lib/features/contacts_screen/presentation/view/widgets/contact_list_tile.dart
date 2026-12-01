@@ -7,13 +7,12 @@ import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/utils/avatar_helper.dart';
 import 'package:smartcard_flutter/core/utils/contact_action_helper.dart';
 import 'package:smartcard_flutter/core/utils/intent_launcher.dart';
+import 'package:smartcard_flutter/core/utils/title_case_formatter.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/app_contact.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_contact_model.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_notifier.dart';
-import 'package:smartcard_flutter/features/groups_screen/presentation/viewmodel/group_notifier.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_viewmodel.dart';
 import 'package:smartcard_flutter/core/widgets/genie_hero_route.dart';
 import 'package:smartcard_flutter/core/widgets/app_profile_avatar.dart';
+import 'package:smartcard_flutter/core/widgets/whatsapp_logo_icon.dart';
 import 'package:smartcard_flutter/core/services/contact_photo_resolver.dart';
 import 'package:smartcard_flutter/core/services/contact_photo_service.dart';
 import 'package:smartcard_flutter/core/utils/phone_normalizer.dart';
@@ -388,11 +387,11 @@ class ContactListTile extends ConsumerWidget {
       key: ValueKey('swipe_call_scanned_${contact.id}'),
       direction: DismissDirection.startToEnd,
       background: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
         decoration: BoxDecoration(
           color: AppColors.callGreen,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(14),
         ),
         alignment: Alignment.centerLeft,
         child: Row(
@@ -419,11 +418,11 @@ class ContactListTile extends ConsumerWidget {
         return false;
       },
       child: Card(
-        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
         elevation: 0,
         color: theme.cardTheme.color,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(14),
           side: BorderSide(
             color: theme.brightness == Brightness.dark ? Colors.white.withValues(alpha: 0.05) : Colors.grey.withValues(alpha: 0.15),
             width: 1,
@@ -462,9 +461,9 @@ class ContactListTile extends ConsumerWidget {
               ),
             );
           },
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(14),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
             child: Row(
               children: [
                 // 1. Avatar (ONLY Device contact photo allowed; SmartCard profile image is strictly blocked)
@@ -499,7 +498,7 @@ class ContactListTile extends ConsumerWidget {
                               ? scannedAvatarUrl
                               : null,
                           avatarBytes: (effectivePhotoBytes != null && effectivePhotoBytes.isNotEmpty) ? effectivePhotoBytes : null,
-                          size: 48,
+                          size: 44,
                           heroTag: dynamicHeroTag,
                           enableHero: enableHero,
                           customKey: 'scan_profile_${contact.id}',
@@ -535,7 +534,7 @@ class ContactListTile extends ConsumerWidget {
                   },
                 ),
 
-                const SizedBox(width: 14),
+                const SizedBox(width: 10),
 
                 // 2. Full Name & Secondary Info (Exact design & typography as Contact Tab)
                 Expanded(
@@ -547,12 +546,12 @@ class ContactListTile extends ConsumerWidget {
                         children: [
                           Flexible(
                             child: Text(
-                              displayName,
+                              TitleCaseFormatter.toTitleCase(displayName),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppFonts.poppins(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w400,
                               ),
                             ),
                           ),
@@ -561,18 +560,18 @@ class ContactListTile extends ConsumerWidget {
                             const Icon(
                               Icons.verified_rounded,
                               color: AppColors.primaryRed,
-                              size: 18,
+                              size: 16,
                             ),
                           ],
                         ],
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Text(
                         primaryNumber.isNotEmpty ? primaryNumber : 'No phone number',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppFonts.poppins(
-                          fontSize: 13.5,
+                          fontSize: 13,
                           color: Colors.grey[600],
                           fontWeight: FontWeight.w400,
                         ),
@@ -628,7 +627,7 @@ class ContactListTile extends ConsumerWidget {
                                             : contact.corporateGroup == 'Vendor'
                                                 ? const Color(0xFFF59E0B)
                                                 : const Color(0xFF0284C7))
-                                    .withOpacity(0.18),
+                                    .withValues(alpha: 0.18),
                                 borderRadius: BorderRadius.circular(4),
                                 border: Border.all(
                                   color: (contact.corporateGroup == 'Client'
@@ -638,7 +637,7 @@ class ContactListTile extends ConsumerWidget {
                                               : contact.corporateGroup == 'Vendor'
                                                   ? const Color(0xFFF59E0B)
                                                   : const Color(0xFF0284C7))
-                                      .withOpacity(0.5),
+                                      .withValues(alpha: 0.5),
                                   width: 0.8,
                                 ),
                               ),
@@ -696,16 +695,18 @@ class ContactListTile extends ConsumerWidget {
                   ),
                 ),
 
-                const SizedBox(width: 4),
+                const SizedBox(width: 2),
 
                 // 3. Favorite Star Icon Button
                 IconButton(
                   icon: Icon(
                     isFavorite ? Icons.star_rounded : Icons.star_outline_rounded,
                     color: isFavorite ? AppColors.favoriteGold : Colors.grey[400],
-                    size: 22,
+                    size: 20,
                   ),
                   tooltip: isFavorite ? 'Remove Favorite' : 'Mark Favorite',
+                  padding: const EdgeInsets.all(4),
+                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                   visualDensity: VisualDensity.compact,
                   onPressed: () {
                     onFavoriteToggle();
@@ -715,9 +716,9 @@ class ContactListTile extends ConsumerWidget {
                   },
                 ),
 
-                // 4. Three-Dots Menu Dropdown Button
+                // 4. Three-Dots Menu Dropdown Button (Red, tight right alignment)
                 PopupMenuButton<String>(
-                  icon: const Icon(Icons.more_vert_rounded, color: Colors.grey),
+                  padding: EdgeInsets.zero,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   tooltip: 'Contact Options',
                   onSelected: (action) => _handleMenuAction(
@@ -729,6 +730,14 @@ class ContactListTile extends ConsumerWidget {
                     primaryEmail: primaryEmail,
                     company: company,
                     appContact: appContact,
+                  ),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                    child: Icon(
+                      Icons.more_vert_rounded,
+                      color: AppColors.primaryRed,
+                      size: 21,
+                    ),
                   ),
                   itemBuilder: (ctx) => [
                     if (hasPhone) ...[
@@ -756,7 +765,7 @@ class ContactListTile extends ConsumerWidget {
                         value: 'whatsapp',
                         child: Row(
                           children: [
-                            Icon(Icons.chat_bubble_rounded, color: AppColors.whatsappGreen, size: 20),
+                            WhatsAppLogoIcon(size: 22),
                             SizedBox(width: 12),
                             Text('WhatsApp'),
                           ],

@@ -126,9 +126,11 @@ class InfoCard extends ConsumerWidget {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Center(
-                        child: row.icon is IconData
-                            ? Icon(row.icon as IconData, color: row.iconColor ?? const Color(0xFFD32F2F), size: 20)
-                            : FaIcon(row.icon, color: row.iconColor ?? const Color(0xFFD32F2F), size: 20),
+                        child: row.icon is Widget
+                            ? row.icon as Widget
+                            : row.icon is IconData
+                                ? Icon(row.icon as IconData, color: row.iconColor ?? const Color(0xFFD32F2F), size: 20)
+                                : FaIcon(row.icon, color: row.iconColor ?? const Color(0xFFD32F2F), size: 20),
                       ),
                     ),
                     const SizedBox(width: 12),

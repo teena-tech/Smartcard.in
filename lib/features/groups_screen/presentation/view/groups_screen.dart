@@ -7,13 +7,10 @@ import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/utils/intent_launcher.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/app_contact.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_notifier.dart';
-import 'package:smartcard_flutter/features/groups_screen/presentation/viewmodel/group_notifier.dart';
 import 'package:smartcard_flutter/core/widgets/empty_state_widget.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
 import 'package:smartcard_flutter/core/widgets/global_bottom_nav.dart';
 import 'package:smartcard_flutter/features/group_detail_screen/presentation/view/group_detail_screen.dart';
-import 'package:smartcard_flutter/features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';
 
 class GroupsScreen extends ConsumerStatefulWidget {
   const GroupsScreen({super.key});
@@ -352,6 +349,8 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
       onTap: () => FocusScope.of(context).unfocus(),
       behavior: HitTestBehavior.translucent,
       child: Scaffold(
+        extendBody: true,
+        extendBodyBehindAppBar: true,
         appBar: MasterAppBar(
           titleText: 'Contact Groups',
           showBackButton: true,
@@ -374,8 +373,11 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
             ),
           ],
         ),
-        body: Column(
-          children: [
+        body: Builder(
+          builder: (context) => Padding(
+          padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+          child: Column(
+            children: [
             Expanded(
               child: groupNotifier.isLoading
             ? const Center(child: CircularProgressIndicator())
@@ -545,7 +547,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
+                            const Icon(
                               Icons.add_rounded,
                               size: 20,
                               color: AppColors.primary,
@@ -567,6 +569,8 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                 ),
               ),
           ],
+        ),
+        ),
         ),
         bottomNavigationBar: const GlobalBottomNav(),
       ),

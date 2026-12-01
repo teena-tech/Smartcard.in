@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:lottie/lottie.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:rive/rive.dart' hide File;
 import 'package:firebase_core/firebase_core.dart';
 
 import 'package:smartcard_flutter/core/constants/app_theme.dart';
@@ -61,6 +62,10 @@ void main() async {
 
   // Parallel local initializations for maximum cold-start speed
   await Future.wait([
+    RiveNative.init().catchError((e) {
+      debugPrint('RiveNative init: $e');
+      return false;
+    }),
     dotenv.load(fileName: ".env").catchError((e) {
       debugPrint('⚠️ Dotenv init: $e');
     }),
@@ -113,7 +118,7 @@ class SmartCardsApp extends ConsumerWidget {
     final themeState = ref.watch(themeViewModelProvider);
     return MaterialApp(
       navigatorKey: DioClient.navigatorKey,
-      title: 'Smart Cards',
+      title: 'Smart Card',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.getTheme(themeState.themeMode),
       builder: (context, child) {

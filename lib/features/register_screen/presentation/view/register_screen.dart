@@ -5,8 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/view/home_screen.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
-import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
 import 'package:smartcard_flutter/core/widgets/custom_text_field.dart';
 import 'package:smartcard_flutter/core/widgets/primary_button.dart';
 import 'package:smartcard_flutter/core/utils/responsive.dart';

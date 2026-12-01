@@ -101,7 +101,7 @@ END:VCARD
     test('4. ContactViewModel notifies listeners when addScannedContact saves an edited scanned contact', () async {
       final container = ProviderContainer();
       bool notified = false;
-      container.listen(contactViewModelProvider, (_, __) {
+      container.listen(contactViewModelProvider, (_, _) {
         notified = true;
       });
       final vm = container.read(contactViewModelProvider.notifier);

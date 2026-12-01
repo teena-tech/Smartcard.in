@@ -4,8 +4,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/services/api_config.dart';
-import 'package:smartcard_flutter/features/landing_screen/presentation/viewmodel/landing_viewmodel.dart';
-import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 import 'package:smartcard_flutter/features/login_screen/presentation/view/login_screen.dart';

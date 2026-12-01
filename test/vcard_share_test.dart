@@ -16,7 +16,6 @@ import 'package:smartcard_flutter/core/services/vcard_photo_service.dart';
 import 'package:smartcard_flutter/core/utils/contact_parser.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/contact_model.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_contact_model.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
 import 'package:smartcard_flutter/features/contact_preview_screen/presentation/view/contact_preview_screen.dart';
 import 'package:smartcard_flutter/features/my_cards_screen/presentation/view/mycards.dart';
 import 'package:smartcard_flutter/core/widgets/app_profile_avatar.dart';

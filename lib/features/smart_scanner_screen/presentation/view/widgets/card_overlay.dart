@@ -47,7 +47,7 @@ class _CardOverlayPainter extends CustomPainter {
       );
 
       final guidePaint = Paint()
-        ..color = Colors.white.withOpacity(0.35)
+        ..color = Colors.white.withValues(alpha: 0.35)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0;
 
@@ -70,7 +70,7 @@ class _CardOverlayPainter extends CustomPainter {
 
     // Fill polygon background subtly
     final fillPaint = Paint()
-      ..color = color.withOpacity(0.12)
+      ..color = color.withValues(alpha: 0.12)
       ..style = PaintingStyle.fill;
     canvas.drawPath(path, fillPaint);
 

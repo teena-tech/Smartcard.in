@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartcard_flutter/core/network/api_config.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
+import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
 
 void main() {
   group('Address Synchronization & Gallery Delete Unit Tests', () {
@@ -154,6 +155,36 @@ void main() {
       expect(details.existingPhotos.length, equals(2));
       expect(details.existingPhotos.contains(photoToRemove), isFalse);
       expect(details.existingPhotos, equals(['uploads/gallery/photo1.webp', 'uploads/gallery/photo3.webp']));
+    });
+
+    test('extractGalleryPhotos parses lists, maps, nested objects, and JSON strings cleanly', () {
+      expect(
+        CardViewModel.extractGalleryPhotos({
+          'data': {
+            'photos': ['img1.jpg', 'img2.png', null, 'null', '[object Object]'],
+          },
+        }),
+        equals(['img1.jpg', 'img2.png']),
+      );
+      expect(
+        CardViewModel.extractGalleryPhotos({
+          'data': {
+            'gallery': {
+              'images': [
+                {'filename': 'a.webp'},
+                {'url': 'https://cdn.example.com/b.jpg'},
+              ],
+            },
+          },
+        }),
+        equals(['a.webp', 'https://cdn.example.com/b.jpg']),
+      );
+      expect(
+        CardViewModel.extractGalleryPhotos({
+          'photos': '["x.jpg","y.png"]',
+        }),
+        equals(['x.jpg', 'y.png']),
+      );
     });
   });
 }

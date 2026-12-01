@@ -3,11 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart' hide Config;
 import 'dart:async';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
-import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
-import 'package:smartcard_flutter/features/support_chat_screen/presentation/viewmodel/support_viewmodel.dart';
 import 'package:smartcard_flutter/features/support_chat_screen/data/models/message_model.dart';
 import 'package:smartcard_flutter/core/widgets/common_app_bar.dart';
 import 'package:smartcard_flutter/core/widgets/global_bottom_nav.dart';
@@ -238,7 +234,7 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
         ),
       ],
     ).then((value) {
-      if (!mounted) return;
+      if (!context.mounted) return;
       if (value == 'reply') {
         setState(() {
           _replyingToMessage = msg;
@@ -310,6 +306,8 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
+      extendBody: true,
+      extendBodyBehindAppBar: true,
       resizeToAvoidBottomInset: true,
       backgroundColor: colors.backgroundStart,
       bottomNavigationBar: const GlobalBottomNav(),
@@ -334,8 +332,10 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
           ),
         ),
         child: ResponsiveCenter(
-          child: Column(
-          children: [
+          child: Padding(
+            padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+            child: Column(
+              children: [
             /// CHAT LIST
             Expanded(
               child: Consumer(builder: (context, ref, child) {
@@ -453,6 +453,7 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
             _buildComposer(colors),
           ],
         ),
+          ),
       ),
       ),
     );

@@ -10,17 +10,12 @@ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:smartcard_flutter/features/smart_scanner_screen/presentation/viewmodel/scan_notifier.dart';
 import 'package:smartcard_flutter/core/utils/business_card_validator.dart';
-import 'package:smartcard_flutter/features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';
 import 'package:smartcard_flutter/features/smart_scanner_screen/presentation/view/widgets/card_tracker_overlay.dart';
 import 'package:smartcard_flutter/core/widgets/image_cropper_widget.dart';
 import 'package:smartcard_flutter/features/smart_scanner_screen/presentation/view/widgets/scanner_overlay.dart';
 import 'package:smartcard_flutter/features/smart_scanner_screen/data/datasources/image_processing_service.dart';
 import 'package:smartcard_flutter/core/utils/top_to_bottom_slide_route.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_viewmodel.dart';
-import 'package:smartcard_flutter/features/profile_screen/presentation/viewmodel/profile_viewmodel.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_notifier.dart';
 import 'package:smartcard_flutter/core/widgets/duplicate_scan_popup_dialog.dart';
 import 'package:smartcard_flutter/features/contact_preview_screen/presentation/view/contact_preview_screen.dart';
 
@@ -209,18 +204,6 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _handleCameraLifecycle();
-  }
-
-  void _onTabChanged() {
-    if (context.mounted) {
-      _lastQr = null;
-      _isProcessingQr = false;
-      _cardLocked = false;
-      _detectedCardRect = null;
-      _lastCapturedImagePath = null;
-      ref.read(scanNotifierProvider.notifier).add(ResetScanState());
-    }
     _handleCameraLifecycle();
   }
 
@@ -477,7 +460,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
           if (storageStatus.isGranted) {
             isGranted = true;
           } else if (storageStatus.isPermanentlyDenied) {
-            if (context.mounted) {
+            if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: const Text("Storage permission is required to select card images. Please enable it in Settings."),
@@ -496,7 +479,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
             if (resStorage.isGranted) {
               isGranted = true;
             } else if (resStorage.isPermanentlyDenied) {
-              if (context.mounted) {
+              if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: const Text("Storage permission is required to select card images. Please enable it in Settings."),
@@ -511,7 +494,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
               }
               return;
             } else {
-              if (context.mounted) {
+              if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text("Storage permission is required to select images."),
@@ -528,7 +511,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
         if (photoStatus.isGranted || photoStatus.isLimited) {
           isGranted = true;
         } else if (photoStatus.isPermanentlyDenied || photoStatus.isRestricted) {
-          if (context.mounted) {
+          if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: const Text("Photo library permission is required to select card images. Please enable it in Settings."),
@@ -547,7 +530,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
           if (res.isGranted || res.isLimited) {
             isGranted = true;
           } else if (res.isPermanentlyDenied || res.isRestricted) {
-            if (context.mounted) {
+            if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: const Text("Photo library permission is required to select card images. Please enable it in Settings."),
@@ -562,7 +545,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
             }
             return;
           } else {
-            if (context.mounted) {
+            if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   content: Text("Photo library permission is required to select images."),
@@ -587,7 +570,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
       source: ImageSource.gallery,
       imageQuality: 92,
     );
-    if (picked != null && context.mounted) {
+    if (picked != null && mounted) {
       // 1. Auto-detect card quad boundary & perspective warp
       String autoPath = picked.path;
       try {
@@ -597,7 +580,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
       }
 
       // 2. Open interactive cropper so user can review and manually adjust card crop
-      if (context.mounted) {
+      if (mounted) {
         final userCropped = await ImageCropperHelper.cropBusinessCardImage(
           autoPath,
           context: context,
@@ -605,7 +588,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
 
         final finalPath = userCropped?.path ?? autoPath;
 
-        if (context.mounted) {
+        if (mounted) {
           ref.read(scanNotifierProvider.notifier).add(
             ProcessGalleryImage(
               imagePath: finalPath,
@@ -614,7 +597,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
           );
         }
       }
-    } else if (context.mounted) {
+    } else if (mounted) {
       ref.read(scanNotifierProvider.notifier).add(ResetScanState());
       _handleCameraLifecycle();
     }
@@ -722,6 +705,7 @@ class _SmartScannerScreenState extends ConsumerState<SmartScannerScreen>
       }
 
       // Unique phone number -> open preview directly
+      if (!mounted) return;
       final saved = await Navigator.of(context).push(
         TopToBottomSlideRoute(
           page: ContactPreviewScreen(

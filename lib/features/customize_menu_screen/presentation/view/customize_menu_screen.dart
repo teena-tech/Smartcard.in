@@ -5,9 +5,6 @@ import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:lottie/lottie.dart';
 
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
-import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
-import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
 import 'package:smartcard_flutter/core/widgets/profile_menu_bottom_sheet.dart';
 import 'package:smartcard_flutter/features/customize_menu_screen/presentation/view/widgets/customize_flow_widgets.dart';
 import 'package:smartcard_flutter/core/widgets/global_bottom_nav.dart';
@@ -106,6 +103,8 @@ class _CustomizeMenuScreenState extends ConsumerState<CustomizeMenuScreen> {
     final optionMuted = usesDarkSurface ? const Color(0xFFD8E0EE) : colors.muted;
 
     return Scaffold(
+      extendBody: true,
+      extendBodyBehindAppBar: true,
       key: _scaffoldKey,
       backgroundColor: colors.backgroundStart,
       appBar: SmartCardsFlowAppBar(

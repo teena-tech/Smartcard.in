@@ -16,13 +16,11 @@ import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/services/contact_photo_resolver.dart';
 import 'package:smartcard_flutter/core/services/contact_saver_service.dart';
 import 'package:smartcard_flutter/core/utils/avatar_helper.dart';
+import 'package:smartcard_flutter/core/utils/title_case_formatter.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/core/database/sqlite_database.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/app_contact.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_contact_model.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_notifier.dart';
-import 'package:smartcard_flutter/features/groups_screen/presentation/viewmodel/group_notifier.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_viewmodel.dart';
 import 'package:smartcard_flutter/core/services/contact_photo_service.dart';
 import 'package:smartcard_flutter/core/widgets/custom_text_field.dart';
 import 'package:smartcard_flutter/core/widgets/image_cropper_widget.dart';
@@ -233,10 +231,10 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
       notes = c?.notes ?? '';
     }
 
-    _firstNameController = TextEditingController(text: initialFirst);
-    _lastNameController = TextEditingController(text: initialLast);
-    _companyController = TextEditingController(text: comp);
-    _jobTitleController = TextEditingController(text: job);
+    _firstNameController = TextEditingController(text: TitleCaseFormatter.toTitleCase(initialFirst));
+    _lastNameController = TextEditingController(text: TitleCaseFormatter.toTitleCase(initialLast));
+    _companyController = TextEditingController(text: TitleCaseFormatter.toTitleCase(comp));
+    _jobTitleController = TextEditingController(text: TitleCaseFormatter.toTitleCase(job));
     _notesController = TextEditingController(text: notes);
 
     _photoBytes = c?.photo;
@@ -609,7 +607,7 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
         maxHeight: 1440,
         imageQuality: 98,
       );
-      if (picked != null) {
+      if (picked != null && mounted) {
         CroppedFile? cropped;
         try {
           cropped = await ImageCropperHelper.cropProfileImage(
@@ -1334,6 +1332,8 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
     final groupNotifier = ref.read(groupNotifierProvider.notifier);
 
     return Scaffold(
+      extendBody: true,
+      extendBodyBehindAppBar: true,
       appBar: MasterAppBar(
         titleText: isEditMode ? 'Edit Contact' : 'New Contact',
         showBackButton: true,
@@ -1390,9 +1390,15 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
         children: [
           Form(
             key: _formKey,
-            child: ListView(
+            child: Builder(
+              builder: (context) => ListView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.all(16.0),
+              padding: EdgeInsets.fromLTRB(
+                16.0,
+                MediaQuery.paddingOf(context).top + 16.0,
+                16.0,
+                MediaQuery.paddingOf(context).bottom + 24.0,
+              ),
               children: [
             // Large Rounded Rectangular Profile Image Card with Genie Hero Effect
             Builder(
@@ -1542,6 +1548,7 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
                   label: 'First Name',
                   prefixIcon: Icons.person_outline_rounded,
                   textCapitalization: TextCapitalization.words,
+                  inputFormatters: [TitleCaseTextInputFormatter()],
                   onChanged: (_) {
                     _hasUserEdited = true;
                     setState(() {});
@@ -1553,6 +1560,7 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
                   label: 'Last Name',
                   prefixIcon: Icons.person_outline_rounded,
                   textCapitalization: TextCapitalization.words,
+                  inputFormatters: [TitleCaseTextInputFormatter()],
                   onChanged: (_) => setState(() {}),
                 ),
               ],
@@ -2053,6 +2061,8 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
                             ),
                             prefixIcon: Icons.location_on_outlined,
                             keyboardType: TextInputType.streetAddress,
+                            textCapitalization: TextCapitalization.words,
+                            inputFormatters: [TitleCaseTextInputFormatter()],
                             hint: 'Street, City, Postal Code',
                           ),
                         ),
@@ -2097,6 +2107,7 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
                   label: 'Company / Organization',
                   prefixIcon: Icons.business_rounded,
                   textCapitalization: TextCapitalization.words,
+                  inputFormatters: [TitleCaseTextInputFormatter()],
                 ),
                 const SizedBox(height: 12),
                 CustomTextField(
@@ -2104,6 +2115,7 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
                   label: 'Job Title',
                   prefixIcon: Icons.badge_outlined,
                   textCapitalization: TextCapitalization.words,
+                  inputFormatters: [TitleCaseTextInputFormatter()],
                 ),
                 if (_additionalCompanies.isNotEmpty) ...[
                   const SizedBox(height: 16),
@@ -2323,6 +2335,7 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
             ),
             const SizedBox(height: 40),
           ],
+        ),
         ),
       ),
     ],

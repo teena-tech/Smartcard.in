@@ -154,6 +154,7 @@ class _StatisticsGridState extends ConsumerState<StatisticsGrid> with SingleTick
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24.0),
       child: GridView.count(
+        padding: EdgeInsets.zero,
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         crossAxisCount: 3,

@@ -14,11 +14,6 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_contact_model.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/app_contact.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_notifier.dart';
-import 'package:smartcard_flutter/features/groups_screen/presentation/viewmodel/group_notifier.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_viewmodel.dart';
-import 'package:smartcard_flutter/features/profile_screen/presentation/viewmodel/profile_viewmodel.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/utils/contact_action_helper.dart';
 import 'package:smartcard_flutter/core/utils/intent_launcher.dart';
@@ -27,7 +22,9 @@ import 'package:smartcard_flutter/core/utils/avatar_helper.dart';
 import 'package:smartcard_flutter/core/utils/safe_base64.dart';
 import 'package:smartcard_flutter/core/widgets/genie_hero_route.dart';
 import 'package:smartcard_flutter/core/widgets/global_bottom_nav.dart';
+import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
 import 'package:smartcard_flutter/core/widgets/delete_confirm_dialog.dart';
+import 'package:smartcard_flutter/core/widgets/whatsapp_logo_icon.dart';
 import 'package:smartcard_flutter/features/contact_detail_screen/presentation/view/widgets/quick_action_bar.dart';
 import 'package:smartcard_flutter/core/services/contact_photo_resolver.dart';
 import 'package:smartcard_flutter/core/services/contact_photo_service.dart';
@@ -1294,7 +1291,69 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
     );
 
     return Scaffold(
+      extendBody: true,
+      extendBodyBehindAppBar: true,
       backgroundColor: Colors.transparent,
+      appBar: MasterAppBar(
+        title: const SizedBox.shrink(),
+        style: MasterHeaderStyle.gradient,
+        showBackButton: true,
+        showProfile: false,
+        extraActions: [
+          IconButton(
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            padding: const EdgeInsets.all(4),
+            icon: Icon(
+              _contact.isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+              color: _contact.isFavorite ? Colors.amberAccent : Colors.white,
+              size: 22,
+            ),
+            onPressed: _toggleFavorite,
+          ),
+          IconButton(
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            padding: const EdgeInsets.all(4),
+            icon: const Icon(Icons.edit_rounded, color: Colors.white, size: 20),
+            onPressed: () => _showEditDialog(context),
+          ),
+          IconButton(
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            padding: const EdgeInsets.all(4),
+            icon: const Icon(Icons.more_vert_rounded, color: Colors.white, size: 22),
+            onPressed: () {
+              showModalBottomSheet(
+                context: context,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+                builder: (ctx) => SafeArea(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.edit_rounded, color: AppColors.primaryRed),
+                        title: const Text('Edit Contact'),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _showEditDialog(context);
+                        },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.delete_outline_rounded, color: AppColors.deleteRed),
+                        title: const Text('Delete Contact', style: TextStyle(color: AppColors.deleteRed)),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _confirmDelete(context);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
       body: Stack(
         children: [
           // Full Screen login.png Background
@@ -1317,71 +1376,10 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
                       decoration: BoxDecoration(
                         gradient: headerGradient,
                       ),
-                      child: SafeArea(
-                        bottom: false,
-                        child: Column(
-                          children: [
-                            // Top Navigation Bar (Back, Favorite, Edit, Delete/More)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                              child: Row(
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 24),
-                                    onPressed: () => Navigator.pop(context),
-                                  ),
-                                  const Spacer(),
-                                  IconButton(
-                                    icon: Icon(
-                                      _contact.isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                                      color: _contact.isFavorite ? Colors.redAccent : Colors.white,
-                                      size: 24,
-                                    ),
-                                    onPressed: _toggleFavorite,
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(Icons.edit_rounded, color: Colors.white, size: 22),
-                                    onPressed: () => _showEditDialog(context),
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(Icons.more_vert_rounded, color: Colors.white, size: 24),
-                                    onPressed: () {
-                                      showModalBottomSheet(
-                                        context: context,
-                                        shape: const RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-                                        ),
-                                        builder: (ctx) => SafeArea(
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              ListTile(
-                                                leading: const Icon(Icons.edit_rounded, color: AppColors.primaryRed),
-                                                title: const Text('Edit Contact'),
-                                                onTap: () {
-                                                  Navigator.pop(ctx);
-                                                  _showEditDialog(context);
-                                                },
-                                              ),
-                                              ListTile(
-                                                leading: const Icon(Icons.delete_outline_rounded, color: AppColors.deleteRed),
-                                                title: const Text('Delete Contact', style: TextStyle(color: AppColors.deleteRed)),
-                                                onTap: () {
-                                                  Navigator.pop(ctx);
-                                                  _confirmDelete(context);
-                                                },
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ),
-
-                            const SizedBox(height: 10),
+                      child: Builder(
+                        builder: (context) => Column(
+                        children: [
+                            SizedBox(height: MediaQuery.paddingOf(context).top + 16),
 
                             // Centered Profile Avatar with Silver metallic border ring and silver micro business badge
                             GestureDetector(
@@ -1993,7 +1991,7 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
                       ),
                     ],
 
-                    const SizedBox(height: 40),
+                    SizedBox(height: MediaQuery.paddingOf(context).bottom + 24),
                   ],
                 ),
               ),
@@ -2534,12 +2532,15 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
                       onTap: () => IntentLauncher.openWhatsApp(context, value),
                       borderRadius: BorderRadius.circular(18),
                       child: Container(
-                        padding: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.all(5),
                         decoration: BoxDecoration(
                           color: AppColors.whatsappGreen.withValues(alpha: 0.12),
                           shape: BoxShape.circle,
                         ),
-                        child: const FaIcon(FontAwesomeIcons.whatsapp, color: AppColors.whatsappGreen, size: 18),
+                        child: const WhatsAppLogoIcon(
+                          size: 24,
+                          shape: BoxShape.circle,
+                        ),
                       ),
                     ),
                   ],

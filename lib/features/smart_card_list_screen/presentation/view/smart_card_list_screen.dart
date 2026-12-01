@@ -4,11 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
-import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
-import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
-import 'package:smartcard_flutter/features/profile_screen/presentation/viewmodel/profile_viewmodel.dart';
-import 'package:smartcard_flutter/features/subscription_screen/presentation/viewmodel/subscription_viewmodel.dart';
-import 'package:smartcard_flutter/core/di/workspace_notifier.dart';
 import 'package:smartcard_flutter/core/utils/app_haptics.dart';
 import 'package:smartcard_flutter/core/widgets/premium_card_widget.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/view/widgets/digital_corporate_card_widget.dart';
@@ -243,7 +238,8 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
     final cardState = ref.watch(cardViewModelProvider);
     final allCards = cardState.cards;
 
-    Widget body = Container(
+    Widget body = Builder(
+      builder: (context) => Container(
       width: double.infinity,
       height: double.infinity,
       decoration: const BoxDecoration(
@@ -257,7 +253,9 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
           // ── Card List View ───────────────────────────────────────
           Expanded(
             child: allCards.isEmpty
-                ? Center(
+                ? Padding(
+                    padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+                    child: Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -286,9 +284,15 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
                         ),
                       ],
                     ),
+                  ),
                   )
                 : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      MediaQuery.paddingOf(context).top + 16,
+                      16,
+                      16,
+                    ),
                     itemCount: allCards.length + 1,
                     itemBuilder: (_, index) {
                       // End of list item: Create new card CTA
@@ -615,12 +619,15 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
             ),
         ],
       ),
+    ),
     );
 
     if (widget.isTab) return body;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      extendBody: true,
+      extendBodyBehindAppBar: true,
+      backgroundColor: Colors.transparent,
       appBar: MasterAppBar(
         titleText: 'MY CARDS',
         style: MasterHeaderStyle.gradient,

@@ -50,12 +50,13 @@ class QrResultScreen extends StatelessWidget {
   }
 
   void _handleShare() {
-    Share.share(qrResult.rawContent);
+    SharePlus.instance.share(ShareParams(text: qrResult.rawContent));
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: const Color(0xFF0D0D18),
       appBar: MasterAppBar(
         titleText: 'QR Code Result',

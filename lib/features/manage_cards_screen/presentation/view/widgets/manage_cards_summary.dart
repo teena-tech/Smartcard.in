@@ -4,18 +4,6 @@ import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 
-IconData? _getSectionIcon(String t) {
-  final lower = t.toLowerCase();
-  if (lower.contains('personal')) return Icons.person_outline;
-  if (lower.contains('company')) return Icons.business_outlined;
-  if (lower.contains('contact')) return Icons.contact_phone_outlined;
-  if (lower.contains('social')) return Icons.share_outlined;
-  if (lower.contains('about')) return Icons.description_outlined;
-  if (lower.contains('video')) return Icons.video_collection_outlined;
-  if (lower.contains('gallery')) return Icons.photo_library_outlined;
-  return null;
-}
-
 Widget buildSummaryCard({
     required String title,
     required bool hasContent,
@@ -29,8 +17,6 @@ Widget buildSummaryCard({
     bool isEditable = true,
     Widget? footerWidget,
   }) {
-    final sectionIcon = _getSectionIcon(title);
-
     return Container(
       padding: const EdgeInsets.all(16.0),
       decoration: BoxDecoration(
@@ -197,6 +183,7 @@ Widget buildMetaRow(String label, String value, AppColors colors) {
 Widget buildFieldRow({
   IconData? icon,
   dynamic faIcon, // FontAwesome icon (use one or the other)
+  Widget? customIcon,
   required String label,
   required String value,
   Color iconColor = const Color(0xFF888888),
@@ -205,7 +192,17 @@ Widget buildFieldRow({
   if (value.trim().isEmpty) return const SizedBox.shrink();
 
   Widget iconWidget;
-  if (faIcon != null) {
+  if (customIcon != null) {
+    iconWidget = Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: iconBg,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Center(child: customIcon),
+    );
+  } else if (faIcon != null) {
     iconWidget = Container(
       width: 40,
       height: 40,

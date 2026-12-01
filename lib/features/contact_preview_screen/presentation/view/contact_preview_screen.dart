@@ -10,11 +10,9 @@ import 'package:smartcard_flutter/core/services/contact_photo_resolver.dart';
 import 'package:smartcard_flutter/core/services/contact_photo_service.dart';
 import 'package:smartcard_flutter/core/services/contact_saver_service.dart';
 import 'package:smartcard_flutter/core/utils/app_haptics.dart';
+import 'package:smartcard_flutter/core/utils/title_case_formatter.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_contact_model.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_notifier.dart';
-import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_viewmodel.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
 import 'package:smartcard_flutter/core/widgets/circular_profile_avatar.dart';
 import 'package:smartcard_flutter/features/contact_form_screen/presentation/view/contact_form_screen.dart';
 
@@ -51,9 +49,9 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
   void initState() {
     super.initState();
     final c = widget.contact;
-    _nameController = TextEditingController(text: c.name);
-    _companyController = TextEditingController(text: c.company);
-    _designationController = TextEditingController(text: c.designation);
+    _nameController = TextEditingController(text: TitleCaseFormatter.toTitleCase(c.name));
+    _companyController = TextEditingController(text: TitleCaseFormatter.toTitleCase(c.company));
+    _designationController = TextEditingController(text: TitleCaseFormatter.toTitleCase(c.designation));
     _phoneController = TextEditingController(text: c.phone);
     _alternativePhoneController = TextEditingController(text: c.alternativePhone ?? '');
     for (final ap in c.additionalPhones) {
@@ -62,7 +60,7 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
       }
     }
     _emailController = TextEditingController(text: c.email);
-    _addressController = TextEditingController(text: c.address);
+    _addressController = TextEditingController(text: TitleCaseFormatter.toTitleCase(c.address));
     _websiteController = TextEditingController(text: c.website);
   }
 
@@ -188,17 +186,17 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        const SnackBar(
           backgroundColor: AppColors.primaryRed,
           content: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.check_circle_outline,
                 color: Colors.white,
                 size: 20,
               ),
-              const SizedBox(width: 8),
-              const Expanded(
+              SizedBox(width: 8),
+              Expanded(
                 child: Text(
                   'Contact saved successfully!',
                   style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
@@ -206,7 +204,7 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
               ),
             ],
           ),
-          duration: const Duration(seconds: 2),
+          duration: Duration(seconds: 2),
         ),
       );
 
@@ -262,23 +260,39 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: colors.backgroundStart,
       appBar: MasterAppBar(
-        titleText: 'Contact Capture Preview',
+        titleText: 'Contact Preview',
         showBackButton: true,
         extraActions: [
           TextButton.icon(
             onPressed: _openAdvancedForm,
-            icon: const Icon(Icons.tune_rounded, size: 16, color: Colors.white70),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              backgroundColor: Colors.white.withValues(alpha: 0.16),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+            icon: const Icon(Icons.tune_rounded, size: 15, color: Colors.white),
             label: Text(
               'Advanced',
-              style: AppFonts.poppins(color: Colors.white70, fontSize: 12),
+              style: AppFonts.poppins(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w500),
             ),
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      body: SafeArea(
+        top: false,
+        child: Builder(
+          builder: (context) => SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            MediaQuery.paddingOf(context).top + 14,
+            16,
+            14,
+          ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -371,9 +385,9 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
                     style: AppFonts.poppins(fontSize: 13, fontWeight: FontWeight.bold, color: colors.text),
                   ),
                   const SizedBox(height: 12),
-                  _buildFormField(label: 'Full Name', controller: _nameController, icon: Icons.person_outline, colors: colors, isDark: isDark),
-                  _buildFormField(label: 'Company Name', controller: _companyController, icon: Icons.business_outlined, colors: colors, isDark: isDark),
-                  _buildFormField(label: 'Designation / Job Title', controller: _designationController, icon: Icons.badge_outlined, colors: colors, isDark: isDark),
+                  _buildFormField(label: 'Full Name', controller: _nameController, icon: Icons.person_outline, colors: colors, isDark: isDark, useTitleCase: true),
+                  _buildFormField(label: 'Company Name', controller: _companyController, icon: Icons.business_outlined, colors: colors, isDark: isDark, useTitleCase: true),
+                  _buildFormField(label: 'Designation / Job Title', controller: _designationController, icon: Icons.badge_outlined, colors: colors, isDark: isDark, useTitleCase: true),
                   _buildFormField(label: 'Primary Phone Number', controller: _phoneController, icon: Icons.phone_outlined, keyboardType: TextInputType.phone, colors: colors, isDark: isDark),
                   if (_alternativePhoneController.text.isNotEmpty || _additionalPhoneControllers.isNotEmpty)
                     _buildFormField(label: 'Alternative Phone Number', controller: _alternativePhoneController, icon: Icons.phone_android_outlined, keyboardType: TextInputType.phone, colors: colors, isDark: isDark),
@@ -441,7 +455,7 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
                   ),
                   _buildFormField(label: 'Email Address', controller: _emailController, icon: Icons.email_outlined, keyboardType: TextInputType.emailAddress, colors: colors, isDark: isDark),
                   _buildFormField(label: 'Official Website', controller: _websiteController, icon: Icons.language_outlined, colors: colors, isDark: isDark),
-                  _buildFormField(label: 'Office Location / Address', controller: _addressController, icon: Icons.location_on_outlined, maxLines: 2, colors: colors, isDark: isDark),
+                  _buildFormField(label: 'Office Location / Address', controller: _addressController, icon: Icons.location_on_outlined, maxLines: 2, colors: colors, isDark: isDark, useTitleCase: true),
                 ],
               ),
             ),
@@ -472,6 +486,8 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
             const SizedBox(height: 24),
           ],
         ),
+        ),
+        ),
       ),
     );
   }
@@ -484,6 +500,7 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
     required bool isDark,
     TextInputType keyboardType = TextInputType.text,
     int maxLines = 1,
+    bool useTitleCase = false,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -496,6 +513,8 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
             controller: controller,
             keyboardType: keyboardType,
             maxLines: maxLines,
+            textCapitalization: useTitleCase ? TextCapitalization.words : TextCapitalization.none,
+            inputFormatters: useTitleCase ? [TitleCaseTextInputFormatter()] : null,
             style: AppFonts.poppins(fontSize: 12, color: colors.text),
             decoration: InputDecoration(
               prefixIcon: Icon(icon, size: 18, color: colors.muted),

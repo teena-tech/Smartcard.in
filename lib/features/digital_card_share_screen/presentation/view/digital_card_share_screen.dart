@@ -162,6 +162,7 @@ class _DigitalCardShareScreenState extends State<DigitalCardShareScreen> {
     final vCardData = widget.contact.toVCard();
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: const Color(0xFFF6F8FA),
       appBar: const MasterAppBar(
         titleText: 'Share Contact Card',

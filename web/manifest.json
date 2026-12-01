@@ -1,6 +1,6 @@
 {
-    "name": "smartcard_flutter",
-    "short_name": "smartcard_flutter",
+    "name": "Smart Card",
+    "short_name": "Smart Card",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

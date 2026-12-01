@@ -184,12 +184,9 @@ class CardViewModel extends Notifier<CardState> {
               );
               if (galleryData != null) {
                 final rawData = galleryData['data'] is Map ? galleryData['data'] as Map : galleryData;
-                final photosList = rawData['photos'] ?? rawData['gallery'] ?? rawData['images'] ?? [];
                 final videosList = rawData['videos'];
                 final youtubeList = rawData['youtube_links'] ?? rawData['youtube'] ?? [];
-                if (photosList is List) {
-                  details.existingPhotos = photosList.map((e) => e.toString()).toList();
-                }
+                details.existingPhotos = extractGalleryPhotos(galleryData);
                 if (videosList is List && videosList.isNotEmpty) {
                   details.videos = videosList.map((e) {
                     if (e is Map<String, dynamic>) return VideoItem.fromJson(e);
@@ -262,7 +259,9 @@ class CardViewModel extends Notifier<CardState> {
         _cards = await Future.wait(futures);
 
         // Load active card details
-        await _loadDetailedProfile(_cards[_currentIndex]);
+        final safeIdx = _currentIndex.clamp(0, _cards.length - 1);
+        _currentIndex = safeIdx;
+        await _loadDetailedProfile(_cards[safeIdx]);
       }
     } catch (e) {
       _errorMessage = e.toString();
@@ -293,21 +292,9 @@ class CardViewModel extends Notifier<CardState> {
           );
           if (galleryData != null) {
             final rawData = galleryData['data'] is Map ? galleryData['data'] as Map : galleryData;
-            final photosList = rawData['photos'] ?? rawData['gallery'] ?? rawData['images'] ?? [];
             final videosList = rawData['videos'];
             final youtubeList = rawData['youtube_links'] ?? rawData['youtube'] ?? [];
-            if (photosList is List) {
-              details.existingPhotos = photosList.map((e) => e.toString()).toList();
-            } else if (photosList is String) {
-              try {
-                final decoded = jsonDecode(photosList);
-                if (decoded is List) {
-                  details.existingPhotos = decoded.map((e) => e.toString()).toList();
-                }
-              } catch (_) {
-                if (photosList.isNotEmpty) details.existingPhotos = [photosList];
-              }
-            }
+            details.existingPhotos = extractGalleryPhotos(galleryData);
             if (videosList is List && videosList.isNotEmpty) {
               details.videos = videosList
                   .map((e) {
@@ -354,9 +341,13 @@ class CardViewModel extends Notifier<CardState> {
     );
   }
 
-  Future<void> setCurrentIndex(int index) async {
+  Future<void> setCurrentIndex(int index, {bool loadDetails = true}) async {
     if (index >= 0 && index < _cards.length) {
       _currentIndex = index;
+      if (!loadDetails) {
+        _notify();
+        return;
+      }
       _createFallbackCardDetails(_cards[index]);
       _isLoading = false;
       _errorMessage = null;
@@ -768,23 +759,119 @@ class CardViewModel extends Notifier<CardState> {
     }
   }
 
+  /// Extracts gallery photo strings or filenames from heterogeneous API responses.
+  static List<String> extractGalleryPhotos(dynamic galleryData) {
+    if (galleryData == null) return [];
+
+    dynamic raw = galleryData;
+    if (raw is Map && raw.containsKey('data')) {
+      final inner = raw['data'];
+      if (inner is Map || inner is List || inner is String) {
+        raw = inner;
+      }
+    }
+    if (raw is Map && raw['gallery'] is Map) {
+      final nested = raw['gallery'] as Map;
+      raw = nested['photos'] ?? nested['images'] ?? nested['urls'] ?? [];
+    } else if (raw is Map) {
+      raw = raw['photos'] ??
+          raw['gallery'] ??
+          raw['images'] ??
+          raw['uploaded'] ??
+          raw['files'] ??
+          [];
+    }
+
+    String extractSingle(dynamic item) {
+      if (item == null) return '';
+      if (item is Map) {
+        return (item['url'] ??
+                item['filename'] ??
+                item['photo'] ??
+                item['image'] ??
+                item['path'] ??
+                item['name'] ??
+                '')
+            .toString()
+            .trim();
+      }
+      return item.toString().trim();
+    }
+
+    bool isValidEntry(String val) =>
+        val.isNotEmpty &&
+        val.toLowerCase() != 'null' &&
+        val.toLowerCase() != 'undefined' &&
+        val != '[object Object]';
+
+    if (raw is List) {
+      return raw.map(extractSingle).where(isValidEntry).toList();
+    }
+    if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          return decoded.map(extractSingle).where(isValidEntry).toList();
+        }
+      } catch (_) {}
+      final single = extractSingle(raw);
+      return isValidEntry(single) ? [single] : [];
+    }
+    return [];
+  }
+
   Future<void> handleUploadGalleryImages(List<XFile> newFiles) async {
     _isBusy = true;
     _errorMessage = null;
     _notify();
     AppLoadingService.instance.startTask();
     try {
-      await _userRepository.uploadGalleryImages(
+      final targetWorkProfileId = currentCard?.workProfileId;
+      final uploadRes = await _userRepository.uploadGalleryImages(
         userId,
         newFiles,
-        workProfileId: currentCard?.workProfileId,
+        workProfileId: targetWorkProfileId,
       );
-      UploadUrlResolver.bustCache();
-      _successMessage = 'Gallery images updated successfully!';
-      await fetchCards(userId);
-      if (currentCard != null) {
-        await _loadDetailedProfile(currentCard!);
+      if (uploadRes == null || uploadRes['success'] == false) {
+        final msg = uploadRes?['message']?.toString().trim() ?? '';
+        _errorMessage = msg.isNotEmpty ? msg : 'Failed to upload gallery images';
+        return;
       }
+      UploadUrlResolver.bustCache();
+      final uploadedPhotos = extractGalleryPhotos(uploadRes);
+      if (uploadedPhotos.isNotEmpty && _selectedCardDetails != null) {
+        _selectedCardDetails!.existingPhotos = uploadedPhotos;
+        _notify();
+      }
+      // Re-fetch cards from server; preserve uploaded photos if the server
+      // hasn't yet reflected them (eventual consistency).
+      final savedPhotos = List<String>.from(uploadedPhotos);
+      final refreshUserId = _activeUserId.isNotEmpty ? _activeUserId : userId;
+      await fetchCards(refreshUserId);
+      if (targetWorkProfileId != null && _cards.isNotEmpty) {
+        final matchedIdx = _cards.indexWhere((c) => c.workProfileId == targetWorkProfileId);
+        if (matchedIdx >= 0 && matchedIdx != _currentIndex) {
+          _currentIndex = matchedIdx;
+          await _loadDetailedProfile(_cards[matchedIdx]);
+        }
+      }
+      // If the server returned empty gallery (not yet synced), restore the
+      // photos we just uploaded so the UI shows them immediately.
+      if (savedPhotos.isNotEmpty && _selectedCardDetails != null) {
+        final serverPhotos = _selectedCardDetails!.existingPhotos;
+        if (serverPhotos.isEmpty) {
+          _selectedCardDetails!.existingPhotos = savedPhotos;
+        } else {
+          // Merge: add any uploaded photos the server didn't return yet.
+          final existing = serverPhotos.toSet();
+          for (final p in savedPhotos) {
+            if (!existing.contains(p)) {
+              serverPhotos.add(p);
+            }
+          }
+        }
+      }
+      _successMessage = 'Gallery images updated successfully!';
     } catch (e) {
       _errorMessage = 'Failed to upload gallery images: $e';
     } finally {

@@ -3,8 +3,6 @@ import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:flutter/material.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
-import 'package:smartcard_flutter/features/messages_screen/presentation/viewmodel/message_viewmodel.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/utils/responsive.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
@@ -171,6 +169,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen>
                           ),
                         )
                       : RefreshIndicator(
+                          edgeOffset: MediaQuery.paddingOf(context).top,
                           onRefresh: () => viewModel.loadMessages(),
                           color: AppColors.primaryRed,
                           child: CustomScrollView(
@@ -179,7 +178,12 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen>
                             slivers: [
                               SliverToBoxAdapter(
                                 child: Padding(
-                                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+                                  padding: EdgeInsets.fromLTRB(
+                                    24,
+                                    MediaQuery.paddingOf(context).top + 16,
+                                    24,
+                                    0,
+                                  ),
                                   child: Column(
                                     children: [
                                       Row(

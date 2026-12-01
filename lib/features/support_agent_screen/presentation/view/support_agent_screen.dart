@@ -3,11 +3,6 @@ import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:flutter/material.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
-import 'package:smartcard_flutter/features/support_agent_screen/presentation/viewmodel/agent_viewmodel.dart';
-import 'package:smartcard_flutter/features/profile_screen/presentation/viewmodel/profile_viewmodel.dart';
-import 'package:smartcard_flutter/features/support_chat_screen/presentation/viewmodel/support_viewmodel.dart';
-import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
 import 'package:smartcard_flutter/core/widgets/common_app_bar.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/view/home_screen.dart';
@@ -73,6 +68,8 @@ class _SupportAgentScreenState extends ConsumerState<SupportAgentScreen> {
     }
 
     return Scaffold(
+      extendBody: true,
+      extendBodyBehindAppBar: true,
       backgroundColor: colors.backgroundStart,
       bottomNavigationBar: const GlobalBottomNav(),
       appBar: CommonAppBar(
@@ -96,8 +93,14 @@ class _SupportAgentScreenState extends ConsumerState<SupportAgentScreen> {
           ),
         ),
         child: ResponsiveCenter(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+          child: Builder(
+            builder: (context) => SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              24,
+              MediaQuery.paddingOf(context).top + 24,
+              24,
+              24,
+            ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -209,6 +212,7 @@ class _SupportAgentScreenState extends ConsumerState<SupportAgentScreen> {
           ),
         ),
       ),
+    ),
     ),
     );
   }

@@ -24,7 +24,7 @@ class ScannerStatusWidget extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           decoration: BoxDecoration(
-            color: const Color(0xFF1E1E2E).withOpacity(0.9),
+            color: const Color(0xFF1E1E2E).withValues(alpha: 0.9),
             borderRadius: BorderRadius.circular(30),
             border: Border.all(color: Colors.white12),
             boxShadow: const [

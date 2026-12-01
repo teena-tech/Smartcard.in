@@ -230,8 +230,8 @@ class TelemetryService {
       final sessionId = await _storage.read(key: 'session_id');
       final userId = await _storage.read(key: 'user_id');
       return {
-        if (userId != null) 'user_id': userId,
-        if (sessionId != null) 'session_id': sessionId,
+        'user_id': ?userId,
+        'session_id': ?sessionId,
       };
     } catch (_) {
       return {};

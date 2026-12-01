@@ -41,6 +41,7 @@ class RecentActivityList extends ConsumerWidget {
     }
 
     return ListView.separated(
+      padding: EdgeInsets.zero,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: activities.length > 5 ? 5 : activities.length,

@@ -8,9 +8,6 @@ import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/core/widgets/delete_confirm_dialog.dart';
 import 'package:smartcard_flutter/features/manage_card_edit_all_screen/presentation/view/widgets/rich_text_editor_widget.dart';
 
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
-import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
-import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
@@ -435,7 +432,7 @@ class _ManageCardEditAllScreenState extends ConsumerState<ManageCardEditAllScree
     );
 
     final success = await viewModel.handleFormSubmit();
-    if (context.mounted) {
+    if (mounted) {
       Navigator.pop(context); // Close loading spinner
     }
 
@@ -453,7 +450,7 @@ class _ManageCardEditAllScreenState extends ConsumerState<ManageCardEditAllScree
         }
       } catch (_) {}
 
-      if (context.mounted) {
+      if (mounted) {
         Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (_) => const HomeScreen(initialIndex: 0)),
@@ -461,7 +458,7 @@ class _ManageCardEditAllScreenState extends ConsumerState<ManageCardEditAllScree
         );
       }
     } else {
-      if (context.mounted) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Failed to save details for preview.')),
         );
@@ -570,7 +567,7 @@ class _ManageCardEditAllScreenState extends ConsumerState<ManageCardEditAllScree
     details.youtubeLinks = previewYoutube.isNotEmpty ? [previewYoutube] : [];
 
     final success = await viewModel.handleFormSubmit();
-    if (success && context.mounted) {
+    if (success && mounted) {
       Navigator.pop(context);
     }
   }
@@ -582,10 +579,10 @@ class _ManageCardEditAllScreenState extends ConsumerState<ManageCardEditAllScree
       message: 'Are you sure you want to delete this card?',
     );
 
-    if (confirmed == true && context.mounted) {
+    if (confirmed == true && mounted) {
       final viewModel = ref.read(cardViewModelProvider.notifier);
       await viewModel.handleDeleteCard();
-      if (context.mounted) {
+      if (mounted) {
         Navigator.pop(context);
       }
     }
@@ -607,6 +604,7 @@ class _ManageCardEditAllScreenState extends ConsumerState<ManageCardEditAllScree
     final webs = _controllers['websites'] as List;
 
     return Scaffold(
+      extendBodyBehindAppBar: !widget.isTab,
       backgroundColor: widget.isTab ? Colors.transparent : colors.backgroundStart,
       appBar: widget.isTab
           ? null
@@ -628,8 +626,14 @@ class _ManageCardEditAllScreenState extends ConsumerState<ManageCardEditAllScree
           ignoring: viewModel.isSuspended,
           child: Opacity(
             opacity: viewModel.isSuspended ? 0.6 : 1.0,
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            child: Builder(
+              builder: (context) => ListView(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                MediaQuery.paddingOf(context).top + 24,
+                16,
+                24,
+              ),
               children: [
 
 
@@ -1079,6 +1083,7 @@ class _ManageCardEditAllScreenState extends ConsumerState<ManageCardEditAllScree
               const SizedBox(height: 48),
             ],
           ),
+            ),
         ),
       ),
     ),
@@ -1542,11 +1547,11 @@ class _ImageConfirmSheetState extends ConsumerState<_ImageConfirmSheet> with Sin
       // Bust image url cache immediately
       UploadUrlResolver.bustCache();
 
-      if (context.mounted) {
+      if (mounted) {
         Navigator.pop(context, true);
       }
     } catch (e) {
-      if (context.mounted) {
+      if (mounted) {
         setState(() {
           _isUploading = false;
         });
@@ -1596,7 +1601,7 @@ class _HeartbeatSuccessOverlayState extends ConsumerState<_HeartbeatSuccessOverl
 
     // Auto dismiss after 2 seconds
     Future.delayed(const Duration(milliseconds: 2400), () {
-      if (context.mounted) {
+      if (mounted) {
         Navigator.of(context).pop();
       }
     });
