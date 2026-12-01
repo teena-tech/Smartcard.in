@@ -81,45 +81,50 @@ class _CustomizeThemeScreenState extends ConsumerState<CustomizeThemeScreen> wit
     } catch (_) {}
 
     try {
-      final List<AppThemeItem> items = [];
+      final List<AppThemeItem> backendItems = [];
       final seenIds = <String>{};
 
-      // Always prepend the default smartcard classic theme as the first item
-      items.add(AppThemeItem.defaultTheme);
-      seenIds.add(AppThemeItem.defaultTheme.id);
-
-      // Load ONLY Active & Available Templates from backend API (/api/v1/themes/templates)
+      // Load active templates from backend API (/api/v1/themes/templates)
       for (int i = 0; i < customizeVm.templates.length; i++) {
         final t = customizeVm.templates[i];
         if (t is Map<String, dynamic>) {
-          // Check if template is active in backend database
           final rawIsActive = t['is_active'] ?? t['isActive'] ?? t['status'];
           final isActive = rawIsActive == null || rawIsActive == true || rawIsActive == 1 || rawIsActive == '1' || rawIsActive == 'true';
           if (!isActive) continue;
 
-          final item = AppThemeItem.fromMap(t, index: items.length);
-          final imgUrl = item.frontImage.isNotEmpty ? item.frontImage : item.thumbnail;
-          // Filter out dummy/placeholder images or empty links
-          final isDummy = imgUrl.isEmpty || 
-              imgUrl == 'assets/images/smartlogo.png' || 
-              imgUrl.contains('dummy') || 
-              imgUrl.contains('placeholder');
-
-          if (!seenIds.contains(item.id) && !isDummy) {
+          final item = AppThemeItem.fromMap(t, index: backendItems.length);
+          if (!seenIds.contains(item.id)) {
             seenIds.add(item.id);
-            items.add(item);
+            backendItems.add(item);
           }
         }
       }
 
-      // If backend returns no extra templates or offline, populate with builtin templates
-      if (items.length <= 1) {
-        for (final b in AppThemeItem.builtinTemplates) {
-          if (!seenIds.contains(b.id)) {
-            seenIds.add(b.id);
-            items.add(b);
-          }
-        }
+      final hasRealPreview = backendItems.any((item) {
+        final imgUrl = item.frontImage.isNotEmpty ? item.frontImage : item.thumbnail;
+        return imgUrl.isNotEmpty &&
+            imgUrl != 'assets/images/smartlogo.png' &&
+            !imgUrl.contains('dummy') &&
+            !imgUrl.contains('placeholder');
+      });
+
+      final List<AppThemeItem> items = [];
+      if (hasRealPreview) {
+        // Prefer templates with real preview images, keeping classic/fallback ones at the end only if needed
+        final withPreview = backendItems.where((item) {
+          final imgUrl = item.frontImage.isNotEmpty ? item.frontImage : item.thumbnail;
+          return imgUrl.isNotEmpty && imgUrl != 'assets/images/smartlogo.png';
+        }).toList();
+        final withoutPreview = backendItems.where((item) {
+          final imgUrl = item.frontImage.isNotEmpty ? item.frontImage : item.thumbnail;
+          return imgUrl.isEmpty || imgUrl == 'assets/images/smartlogo.png';
+        }).toList();
+        items.addAll(withPreview);
+        items.addAll(withoutPreview);
+      } else if (backendItems.isNotEmpty) {
+        items.addAll(backendItems);
+      } else {
+        items.addAll(AppThemeItem.builtinTemplates);
       }
 
       final dbTemplateId = customizeVm.themeData?['template_id']?.toString() ?? '';
@@ -394,12 +399,52 @@ class _CustomizeThemeScreenState extends ConsumerState<CustomizeThemeScreen> wit
     _onPreviewTheme(nextIndex);
   }
 
-  Widget _buildThemeImage(String imagePath, {required BoxFit fit}) {
+  Widget _buildLogoFallback({String? label, bool compact = false}) {
+    return Container(
+      color: Colors.white,
+      padding: EdgeInsets.all(compact ? 6 : 24),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Flexible(
+            child: Image.asset(
+              'assets/images/smartlogo.png',
+              fit: BoxFit.contain,
+            ),
+          ),
+          if (!compact && label != null && label.trim().isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppFonts.poppins(
+                color: Colors.black87,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildThemeImage(
+    String imagePath, {
+    required BoxFit fit,
+    String? label,
+    bool compact = false,
+  }) {
+    if (imagePath.isEmpty || imagePath == 'assets/images/smartlogo.png') {
+      return _buildLogoFallback(label: label, compact: compact);
+    }
     if (imagePath.startsWith('assets/')) {
       return Image.asset(
         imagePath,
         fit: fit,
-        errorBuilder: (_, _, _) => Image.asset('assets/images/smartlogo.png', fit: fit),
+        errorBuilder: (_, _, _) => _buildLogoFallback(label: label, compact: compact),
       );
     }
     return CachedNetworkImage(
@@ -492,7 +537,11 @@ class _CustomizeThemeScreenState extends ConsumerState<CustomizeThemeScreen> wit
                               children: [
                                 // Theme Background Image
                                 Positioned.fill(
-                                  child: _buildThemeImage(activeTheme.frontImage, fit: BoxFit.cover),
+                                  child: _buildThemeImage(
+                                    activeTheme.frontImage,
+                                    fit: BoxFit.cover,
+                                    label: activeTheme.name,
+                                  ),
                                 ),
 
                                 // Dark Overlay for text readability
@@ -768,7 +817,11 @@ class _CustomizeThemeScreenState extends ConsumerState<CustomizeThemeScreen> wit
                           children: [
                             ClipRRect(
                               borderRadius: BorderRadius.circular(7),
-                              child: _buildThemeImage(theme.frontImage, fit: BoxFit.cover),
+                              child: _buildThemeImage(
+                                theme.frontImage,
+                                fit: BoxFit.cover,
+                                compact: true,
+                              ),
                             ),
                             if (!theme.isFree && !isPremiumUser)
                               Container(

@@ -8,6 +8,8 @@ class UploadUrlResolver {
     'messages',
     'card-bg',
     'templates',
+    'welcome_slides',
+    'agents',
     'agent-processes',
   };
 
@@ -104,7 +106,13 @@ class UploadUrlResolver {
     final raw = (value ?? '').trim();
     if (raw.isEmpty || raw.toLowerCase() == 'null' || raw.toLowerCase() == 'undefined') return fallback ?? '';
     if (raw.startsWith('data:')) return raw;
+<<<<<<< HEAD
     if (isLocalFilePath(raw)) return raw;
+=======
+    if (raw.startsWith('file://')) return raw;
+    if (raw.startsWith('//')) return 'https:$raw';
+    if (raw.startsWith('/') && !_isServerRelativeUploadPath(raw)) return raw;
+>>>>>>> 249eb8c (Fix UploadUrlResolver leading slash, template thumbnails, and Customize preview)
 
     String resolved;
     final absolute = Uri.tryParse(raw);
@@ -146,7 +154,7 @@ class UploadUrlResolver {
         );
       } else if (type == 'template') {
         resolved = _buildSharedUploadsUrl(
-          '$_sharedUploadsDir/templates/$normalized',
+          '$_sharedUploadsDir/templates/thumbnails/$normalized',
         );
       } else if (type == 'gallery') {
         resolved = _buildSharedUploadsUrl(

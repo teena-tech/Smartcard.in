@@ -243,13 +243,20 @@ class ApiConfig {
   }
 
   // Uploads directory mapping
-  static String get sharedUploadsUrl => useLocalBackend
-      ? '$baseUrl/shared-uploads'
-      : _readConfig(
-          _envSharedUploadsUrl,
-          'SHARED_UPLOADS_URL',
-          '$publicWebBaseUrl/shared-uploads',
-        );
+  static String get sharedUploadsUrl {
+    if (!useLocalBackend) {
+      return _readConfig(
+        _envSharedUploadsUrl,
+        'SHARED_UPLOADS_URL',
+        '$publicWebBaseUrl/shared-uploads',
+      );
+    }
+    final cleanBase = baseUrl.replaceFirst(RegExp(r'/+$'), '');
+    final localRoot = cleanBase.endsWith('/api')
+        ? cleanBase.substring(0, cleanBase.length - 4)
+        : cleanBase;
+    return '$localRoot/shared-uploads';
+  }
 
   // Card API Key used by server routes
   static String get cardApiKey => _readConfig(

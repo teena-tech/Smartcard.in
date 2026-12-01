@@ -119,13 +119,17 @@ class AppThemeItem {
         map['file_name']?.toString() ??
         rawFront;
 
-    final effectiveFront = rawFront.isNotEmpty ? rawFront : rawThumb;
+    final thumbUrl = rawThumb.isNotEmpty
+        ? ((rawThumb.startsWith('assets/') || rawThumb.startsWith('http://') || rawThumb.startsWith('https://'))
+            ? rawThumb
+            : UploadUrlResolver.resolve(rawThumb, type: 'template'))
+        : '';
 
-    final frontUrl = effectiveFront.isNotEmpty
-        ? ((effectiveFront.startsWith('assets/') || effectiveFront.startsWith('http://') || effectiveFront.startsWith('https://'))
-            ? effectiveFront
-            : UploadUrlResolver.resolve(effectiveFront, type: 'card-bg'))
-        : AppThemeItem.defaultTheme.frontImage;
+    final frontUrl = rawFront.isNotEmpty
+        ? ((rawFront.startsWith('assets/') || rawFront.startsWith('http://') || rawFront.startsWith('https://'))
+            ? rawFront
+            : UploadUrlResolver.resolve(rawFront, type: 'card-bg'))
+        : (thumbUrl.isNotEmpty ? thumbUrl : AppThemeItem.defaultTheme.frontImage);
 
     final backUrl = rawBack.isNotEmpty
         ? ((rawBack.startsWith('assets/') || rawBack.startsWith('http://') || rawBack.startsWith('https://'))
@@ -133,11 +137,7 @@ class AppThemeItem {
             : UploadUrlResolver.resolve(rawBack, type: 'card-bg'))
         : frontUrl;
 
-    final thumbUrl = rawThumb.isNotEmpty
-        ? ((rawThumb.startsWith('assets/') || rawThumb.startsWith('http://') || rawThumb.startsWith('https://'))
-            ? rawThumb
-            : UploadUrlResolver.resolve(rawThumb, type: 'card-bg'))
-        : frontUrl;
+    final effectiveThumbUrl = thumbUrl.isNotEmpty ? thumbUrl : frontUrl;
 
     // Parse is_free attribute from backend database (1/true = free, 0/false = paid/premium)
     bool isFreeTheme = true;
@@ -169,7 +169,7 @@ class AppThemeItem {
       name: name,
       frontImage: frontUrl,
       backImage: backUrl,
-      thumbnail: thumbUrl,
+      thumbnail: effectiveThumbUrl,
       isDefault: false,
       isFree: isFreeTheme,
       templateKey: templateKey,
