@@ -8,8 +8,19 @@ class UploadUrlResolver {
     'messages',
     'card-bg',
     'templates',
+    'welcome_slides',
+    'agents',
     'agent-processes',
   };
+
+  static bool _isServerRelativeUploadPath(String value) {
+    final trimmed = value.replaceAll('\\', '/').replaceFirst(RegExp(r'^/+'), '').toLowerCase();
+    if (trimmed.isEmpty) return false;
+    if (trimmed.startsWith('$_sharedUploadsDir/') || trimmed == _sharedUploadsDir) return true;
+    if (trimmed.startsWith('uploads/')) return true;
+    final firstSegment = trimmed.split('/').first;
+    return _sharedTopLevelDirs.contains(firstSegment);
+  }
 
   static String _cacheBuster = DateTime.now().millisecondsSinceEpoch.toString();
   static String get cacheBuster => _cacheBuster;
@@ -26,7 +37,9 @@ class UploadUrlResolver {
     final raw = (value ?? '').trim();
     if (raw.isEmpty || raw.toLowerCase() == 'null' || raw.toLowerCase() == 'undefined') return fallback ?? '';
     if (raw.startsWith('data:')) return raw;
-    if (raw.startsWith('/') || raw.startsWith('file://')) return raw;
+    if (raw.startsWith('file://')) return raw;
+    if (raw.startsWith('//')) return 'https:$raw';
+    if (raw.startsWith('/') && !_isServerRelativeUploadPath(raw)) return raw;
 
     String resolved;
     final absolute = Uri.tryParse(raw);
@@ -67,7 +80,7 @@ class UploadUrlResolver {
         );
       } else if (type == 'template') {
         resolved = _buildSharedUploadsUrl(
-          '$_sharedUploadsDir/templates/$normalized',
+          '$_sharedUploadsDir/templates/thumbnails/$normalized',
         );
       } else if (type == 'gallery') {
         resolved = _buildSharedUploadsUrl(

@@ -2,6 +2,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_contact_model.dart';
+import 'package:smartcard_flutter/features/customize_theme_screen/data/models/app_theme_item.dart';
 
 void main() {
   setUpAll(() {
@@ -30,6 +31,50 @@ void main() {
     test('resolves empty or null paths safely', () {
       expect(UploadUrlResolver.resolve('', type: 'profile'), equals(''));
       expect(UploadUrlResolver.resolve('null', type: 'profile'), equals(''));
+    });
+
+    test('resolves leading-slash server upload paths to full public URL while keeping local file paths', () {
+      expect(
+        UploadUrlResolver.resolve('/shared-uploads/welcome_slides/rajasthan.jpg', type: 'card-bg'),
+        equals('https://thesmartcards.in/shared-uploads/welcome_slides/rajasthan.jpg'),
+      );
+      expect(
+        UploadUrlResolver.resolve('/shared-uploads/users/gallery/g_1.webp', type: 'gallery'),
+        equals('https://thesmartcards.in/shared-uploads/users/gallery/g_1.webp'),
+      );
+      expect(
+        UploadUrlResolver.resolve('/uploads/photo.png', type: 'profile'),
+        equals('https://thesmartcards.in/uploads/photo.png'),
+      );
+      expect(
+        UploadUrlResolver.resolve('/data/user/0/com.app/cache/photo.jpg', type: 'profile'),
+        equals('/data/user/0/com.app/cache/photo.jpg'),
+      );
+      expect(
+        UploadUrlResolver.resolve('file:///tmp/photo.jpg', type: 'profile'),
+        equals('file:///tmp/photo.jpg'),
+      );
+    });
+
+    test('resolves template thumbnails and AppThemeItem maps into templates/thumbnails', () {
+      expect(
+        UploadUrlResolver.resolve('thumbnail_t1.jpg', type: 'template'),
+        equals('https://thesmartcards.in/shared-uploads/templates/thumbnails/thumbnail_t1.jpg'),
+      );
+
+      final item = AppThemeItem.fromMap({
+        'id': 1,
+        'name': 'Classic',
+        'thumbnail': 'thumbnail_classic.jpg',
+      });
+      expect(
+        item.thumbnail,
+        equals('https://thesmartcards.in/shared-uploads/templates/thumbnails/thumbnail_classic.jpg'),
+      );
+      expect(
+        item.frontImage,
+        equals('https://thesmartcards.in/shared-uploads/templates/thumbnails/thumbnail_classic.jpg'),
+      );
     });
   });
 
