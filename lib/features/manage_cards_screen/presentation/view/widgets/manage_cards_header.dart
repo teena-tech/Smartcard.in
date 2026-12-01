@@ -6,6 +6,7 @@ import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
+import 'package:smartcard_flutter/core/widgets/smart_media_image.dart';
 
 class StickyManageCardsTopBar extends ConsumerWidget {
   final CardViewModel viewModel;
@@ -128,11 +129,25 @@ Widget buildProfileHeader(
                         shape: BoxShape.circle,
                       ),
                       clipBehavior: Clip.antiAlias,
-                      child: profileImg.isNotEmpty
-                          ? Image.network(
-                              profileImg,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) => Center(
+                      child: Consumer(
+                        builder: (context, ref, _) {
+                          final avatarSync = ref.watch(avatarSyncProvider);
+                          final cardState = ref.watch(cardViewModelProvider);
+                          final profileState = ref.watch(profileViewModelProvider);
+                          final authState = ref.watch(authViewModelProvider);
+                          final resolved = AvatarSyncNotifier.resolveUserAvatar(
+                            syncState: avatarSync,
+                            user: profileState.user ?? authState.currentUser,
+                            primaryCard: cardState.primaryCard,
+                            currentCard: cardState.currentCard,
+                            cards: cardState.cards,
+                            preferCurrentCard: true,
+                          );
+                          final effectiveUrl = details.profileImageName.isNotEmpty
+                              ? details.profileImageName
+                              : (resolved.imageUrl ?? profileImg);
+
+                          Widget initialsFallback() => Center(
                                 child: Text(
                                   initials.isEmpty ? 'U' : initials,
                                   style: AppFonts.poppins(
@@ -142,19 +157,26 @@ Widget buildProfileHeader(
                                     letterSpacing: 1,
                                   ),
                                 ),
-                              ),
-                            )
-                          : Center(
-                              child: Text(
-                                initials.isEmpty ? 'U' : initials,
-                                style: AppFonts.poppins(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.primaryRed,
-                                  letterSpacing: 1,
-                                ),
-                              ),
-                            ),
+                              );
+
+                          if (avatarSync.profileCleared) {
+                            return initialsFallback();
+                          }
+                          if ((resolved.localFilePath ?? '').isEmpty &&
+                              effectiveUrl.isEmpty) {
+                            return initialsFallback();
+                          }
+                          return SmartMediaImage(
+                            imageUrl: effectiveUrl,
+                            localFilePath: resolved.localFilePath,
+                            mediaType: 'profile',
+                            imageVersion: resolved.version,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_) => initialsFallback(),
+                            placeholderBuilder: (_) => initialsFallback(),
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),

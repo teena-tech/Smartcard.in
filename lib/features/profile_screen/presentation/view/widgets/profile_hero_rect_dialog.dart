@@ -1,9 +1,8 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
-import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
+import 'package:smartcard_flutter/core/widgets/smart_media_image.dart';
 
 /// Custom RectTween using Material curved arc for natural fluid motion
 class ProfileHeroArcTween extends RectTween {
@@ -123,6 +122,8 @@ class ProfileHeroDialogRoute<T> extends PageRoute<T> {
 /// Small rectangular preview dialog for profile image with Hero animation
 class ProfileHeroRectDialog extends StatelessWidget {
   final String imageUrl;
+  final String? localFilePath;
+  final int? imageVersion;
   final String heroTag;
   final String fullName;
   final String initials;
@@ -130,6 +131,8 @@ class ProfileHeroRectDialog extends StatelessWidget {
   const ProfileHeroRectDialog({
     super.key,
     required this.imageUrl,
+    this.localFilePath,
+    this.imageVersion,
     required this.heroTag,
     required this.fullName,
     required this.initials,
@@ -139,6 +142,8 @@ class ProfileHeroRectDialog extends StatelessWidget {
   static Future<void> show(
     BuildContext context, {
     required String imageUrl,
+    String? localFilePath,
+    int? imageVersion,
     required String heroTag,
     required String fullName,
     required String initials,
@@ -147,6 +152,8 @@ class ProfileHeroRectDialog extends StatelessWidget {
       ProfileHeroDialogRoute(
         builder: (ctx) => ProfileHeroRectDialog(
           imageUrl: imageUrl,
+          localFilePath: localFilePath,
+          imageVersion: imageVersion,
           heroTag: heroTag,
           fullName: fullName,
           initials: initials,
@@ -157,7 +164,6 @@ class ProfileHeroRectDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String resolvedUrl = UploadUrlResolver.resolve(imageUrl, type: 'profile');
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -214,13 +220,13 @@ class ProfileHeroRectDialog extends StatelessWidget {
                       fit: StackFit.expand,
                       children: [
                         // Crystal clear profile image
-                        CachedNetworkImage(
-                          imageUrl: resolvedUrl,
+                        SmartMediaImage(
+                          imageUrl: imageUrl,
+                          localFilePath: localFilePath,
+                          mediaType: 'profile',
+                          imageVersion: imageVersion,
                           fit: BoxFit.cover,
-                          filterQuality: FilterQuality.high,
-                          fadeInDuration: const Duration(milliseconds: 150),
-                          fadeOutDuration: const Duration(milliseconds: 150),
-                          placeholder: (ctx, url) => Container(
+                          placeholderBuilder: (_) => Container(
                             color: const Color(0xFF1E222D),
                             child: const Center(
                               child: SizedBox(
@@ -233,7 +239,7 @@ class ProfileHeroRectDialog extends StatelessWidget {
                               ),
                             ),
                           ),
-                          errorWidget: (_, _, _) => Container(
+                          errorBuilder: (_) => Container(
                             color: const Color(0xFF1E222D),
                             alignment: Alignment.center,
                             child: Text(

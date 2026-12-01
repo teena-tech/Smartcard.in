@@ -4,12 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'dart:io' show File;
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/features/profile_screen/data/models/user_model.dart';
 import 'package:smartcard_flutter/core/utils/responsive.dart';
-import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
+import 'package:smartcard_flutter/core/widgets/smart_media_image.dart';
 import 'package:smartcard_flutter/core/widgets/image_cropper_widget.dart';
 import 'package:smartcard_flutter/features/profile_screen/presentation/view/widgets/info_card.dart';
 import 'package:smartcard_flutter/core/widgets/otp_input_field.dart';
@@ -446,13 +445,19 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
   Widget build(BuildContext context) {
     final profileVm = ref.watch(profileViewModelProvider);
     final authUser = ref.watch(authViewModelProvider).currentUser;
-    final cardImage = ref.watch(cardViewModelProvider.select((vm) => vm.currentCard?.profileImageName));
+    final cardState = ref.watch(cardViewModelProvider);
+    final avatarSync = ref.watch(avatarSyncProvider);
     ref.watch(themeViewModelProvider); // keep dependency without unused variable
 
-    final profile   = profileVm.user ?? authUser;
-    final userImage = profile?.profileImage;
-    final imagePath =
-        (cardImage != null && cardImage.isNotEmpty) ? cardImage : userImage;
+    final profile = profileVm.user ?? authUser;
+    final resolvedAvatar = AvatarSyncNotifier.resolveUserAvatar(
+      syncState: avatarSync,
+      user: profile,
+      primaryCard: cardState.primaryCard,
+      currentCard: cardState.currentCard,
+      cards: cardState.cards,
+      preferCurrentCard: true,
+    );
 
     final fullName = profile?.displayName.isNotEmpty == true
         ? profile!.displayName
@@ -488,8 +493,10 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
               userId: ref.read(authViewModelProvider.notifier).currentUser?.id,
               fullName: fullName.isEmpty ? 'Your Name' : fullName,
               initials: profile?.initials ?? '?',
-              imagePath: imagePath,
-              isUploading: profileVm.isUploadingImage,
+              imagePath: resolvedAvatar.imageUrl,
+              localFilePath: resolvedAvatar.localFilePath,
+              imageVersion: resolvedAvatar.version,
+              isUploading: profileVm.isUploadingImage || avatarSync.isUploadingProfile,
               onCameraTap: _showImageSourceSheet,
               showTopBar: widget.showTopBar,
             ),
@@ -2609,6 +2616,8 @@ class _Header extends ConsumerWidget {
   final String fullName;
   final String initials;
   final String? imagePath;
+  final String? localFilePath;
+  final int imageVersion;
   final bool isUploading;
   final VoidCallback onCameraTap;
   final bool showTopBar;
@@ -2618,6 +2627,8 @@ class _Header extends ConsumerWidget {
     required this.fullName,
     required this.initials,
     required this.imagePath,
+    this.localFilePath,
+    this.imageVersion = 0,
     required this.isUploading,
     required this.onCameraTap,
     this.showTopBar = true,
@@ -2684,10 +2695,14 @@ class _Header extends ConsumerWidget {
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
-                    if (imagePath != null && imagePath!.isNotEmpty) {
+                    final hasLocal = localFilePath != null && localFilePath!.isNotEmpty;
+                    final hasRemote = imagePath != null && imagePath!.isNotEmpty;
+                    if (hasLocal || hasRemote) {
                       ProfileHeroRectDialog.show(
                         context,
-                        imageUrl: imagePath!,
+                        imageUrl: imagePath ?? '',
+                        localFilePath: localFilePath,
+                        imageVersion: imageVersion,
                         heroTag: 'profile_hero_avatar_${userId ?? 'current'}',
                         fullName: fullName,
                         initials: initials,
@@ -2715,22 +2730,18 @@ class _Header extends ConsumerWidget {
                       createRectTween: (begin, end) => ProfileHeroArcTween(begin: begin, end: end),
                       flightShuttleBuilder: profileHeroFlightShuttleBuilder,
                       child: ClipOval(
-                        child: isUploading
-                            ? Container(
-                                color: Colors.white,
-                                child: const Center(
-                                  child: CircularProgressIndicator(
-                                    color: AppColors.primaryRed,
-                                    strokeWidth: 2.5,
-                                  ),
-                                ),
-                              )
-                            : (imagePath != null && imagePath!.isNotEmpty)
-                                ? CachedNetworkImage(
-                                    imageUrl: UploadUrlResolver.resolve(imagePath!, type: 'profile'),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ((localFilePath != null && localFilePath!.isNotEmpty) ||
+                                    (imagePath != null && imagePath!.isNotEmpty))
+                                ? SmartMediaImage(
+                                    imageUrl: imagePath,
+                                    localFilePath: localFilePath,
+                                    mediaType: 'profile',
+                                    imageVersion: imageVersion,
                                     fit: BoxFit.cover,
-                                    filterQuality: FilterQuality.high,
-                                    placeholder: (ctx, url) => Container(
+                                    placeholderBuilder: (_) => Container(
                                       color: Colors.white,
                                       child: const Center(
                                         child: SizedBox(
@@ -2743,7 +2754,7 @@ class _Header extends ConsumerWidget {
                                         ),
                                       ),
                                     ),
-                                    errorWidget: (_, _, _) => Container(
+                                    errorBuilder: (_) => Container(
                                       color: Colors.white,
                                       alignment: Alignment.center,
                                       child: Text(
@@ -2768,6 +2779,22 @@ class _Header extends ConsumerWidget {
                                       ),
                                     ),
                                   ),
+                            if (isUploading)
+                              Container(
+                                color: Colors.black26,
+                                child: const Center(
+                                  child: SizedBox(
+                                    width: 24,
+                                    height: 24,
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 2.2,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -3220,32 +3247,28 @@ class _ImageConfirmSheetState extends ConsumerState<_ImageConfirmSheet> {
     });
 
     try {
-      final ok = await ref.read(profileViewModelProvider.notifier)
-          .uploadProfileImageSafe(widget.userId, widget.imagePath);
+      final targetPath = widget.croppedPath ?? widget.imagePath;
+      final ok = await ref
+          .read(profileViewModelProvider.notifier)
+          .uploadProfileImageSafe(widget.userId, targetPath);
 
-      if (!context.mounted) return;
+      if (!mounted) return;
 
       if (ok) {
-        // Also sync card profile image
+        // Also sync active card's work_profile image on backend (without double fetch)
         try {
           final cardVm = ref.read(cardViewModelProvider.notifier);
           if (cardVm.currentCard != null) {
-            await cardVm.handleUploadProfileImage(
-              widget.croppedPath ?? widget.imagePath,
-              null,
-            );
+            await cardVm.handleUploadProfileImage(targetPath, null);
+          } else {
+            await cardVm.fetchCards(widget.userId);
           }
-          await cardVm.fetchCards(widget.userId);
         } catch (_) {}
-
-        // Bust cache so the new image renders instantly
-        UploadUrlResolver.bustCache();
 
         if (mounted) {
           Navigator.pop(context, true);
         }
       } else {
-        if (!mounted) return;
         setState(() {
           _isUploading = false;
         });

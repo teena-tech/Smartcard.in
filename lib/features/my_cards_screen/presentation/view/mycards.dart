@@ -5,7 +5,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -24,6 +23,7 @@ import 'package:smartcard_flutter/core/utils/responsive.dart';
 import 'package:smartcard_flutter/core/widgets/carousel_dot_indicator.dart';
 import 'package:smartcard_flutter/features/my_cards_screen/presentation/view/widgets/common_drawer.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
+import 'package:smartcard_flutter/core/widgets/smart_media_image.dart';
 
 /// Simple QR card viewer — manual swipe only, zero auto-scroll by design.
 ///
@@ -1257,10 +1257,12 @@ class _CardQrPageState extends ConsumerState<_CardQrPage> with TickerProviderSta
           child: resolvedLogo.isNotEmpty
               ? ClipRRect(
                   borderRadius: BorderRadius.circular(10),
-                  child: CachedNetworkImage(
-                    imageUrl: resolvedLogo,
+                  child: SmartMediaImage(
+                    imageUrl: rawLogo,
+                    mediaType: 'logo',
+                    imageVersion: UploadUrlResolver.cacheVersion,
                     fit: BoxFit.contain,
-                    errorWidget: (_, _, _) => Center(
+                    errorBuilder: (_) => Center(
                       child: Text(
                         'company logo',
                         textAlign: TextAlign.center,

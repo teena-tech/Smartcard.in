@@ -20,6 +20,7 @@ import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view
 import 'package:smartcard_flutter/core/widgets/image_cropper_widget.dart';
 import 'package:smartcard_flutter/core/widgets/global_bottom_nav.dart';
 import 'package:smartcard_flutter/core/widgets/lottie_loader.dart';
+import 'package:smartcard_flutter/core/widgets/smart_media_image.dart';
 import 'package:smartcard_flutter/core/widgets/whatsapp_logo_icon.dart';
 
 class ManageCardsScreen extends ConsumerStatefulWidget {
@@ -113,10 +114,14 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
             onConfirm: (finalPath) async {
               try {
                 if (sectionId == 'section-profile-image') {
-                  await viewModel.handleUploadProfileImage(finalPath, null);} else {
-                  await viewModel.handleUploadCompanyLogo(finalPath, null);}
-                return true;} catch (_) {
-                return false;}},
+                  return await viewModel.handleUploadProfileImage(finalPath, null);
+                } else {
+                  return await viewModel.handleUploadCompanyLogo(finalPath, null);
+                }
+              } catch (_) {
+                return false;
+              }
+            },
           ),
         );
 
@@ -292,6 +297,7 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
     final themeViewModel = ref.watch(themeViewModelProvider);
     final colors = themeViewModel.colors;
     ref.watch(cardViewModelProvider);
+    final avatarSync = ref.watch(avatarSyncProvider);
     final viewModel = ref.read(cardViewModelProvider.notifier);
 
     // Listen for error/success messages only when this screen is actually visible
@@ -563,12 +569,18 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                                                 ),
                                               );
 
+                                              final wpId = currentCard?.workProfileId ?? 0;
+                                              final localLogoPath = avatarSync.localLogoPathsByCard[wpId];
+                                              final logoVersion = avatarSync.logoVersionsByCard[wpId] ??
+                                                  avatarSync.profileImageVersion;
+                                              final hasLocalLogo = localLogoPath != null && localLogoPath.isNotEmpty;
+
                                               return Padding(
                                                 padding: EdgeInsets.only(
                                                   right: isOrganization ? 0 : 10,
                                                   bottom: isOrganization ? 0 : 6,
                                                 ),
-                                                child: logoUrl.isNotEmpty
+                                                child: (logoUrl.isNotEmpty || hasLocalLogo)
                                                     ? ConstrainedBox(
                                                         constraints: const BoxConstraints(
                                                           minWidth: 72,
@@ -578,11 +590,13 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                                                         ),
                                                         child: Container(
                                                           color: Colors.transparent,
-                                                          child: Image.network(
-                                                            logoUrl,
+                                                          child: SmartMediaImage(
+                                                            imageUrl: details.companyLogoName,
+                                                            localFilePath: localLogoPath,
+                                                            mediaType: 'logo',
+                                                            imageVersion: logoVersion,
                                                             fit: BoxFit.contain,
-                                                            errorBuilder: (context, error, stackTrace) =>
-                                                                placeholder,
+                                                            errorBuilder: (_) => placeholder,
                                                           ),
                                                         ),
                                                       )
@@ -946,14 +960,12 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                                            ),
                                            child: ClipRRect(
                                              borderRadius: BorderRadius.circular(8),
-                                             child: Image.network(
-                                               _resolveImgUrl(
-                                                 photo,
-                                                 'gallery',
-                                                 viewModel.userId,
-                                               ),
-                                               fit: BoxFit.contain,
-                                               errorBuilder: (_, _, _) => Container(
+                                             child: SmartMediaImage(
+                                               imageUrl: photo,
+                                               mediaType: 'gallery',
+                                               imageVersion: avatarSync.profileImageVersion,
+                                               fit: BoxFit.cover,
+                                               errorBuilder: (_) => Container(
                                                  color: colors.section,
                                                  child: Icon(
                                                    Icons.image,

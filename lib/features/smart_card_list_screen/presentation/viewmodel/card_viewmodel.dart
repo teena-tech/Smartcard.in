@@ -1,17 +1,24 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:smartcard_flutter/core/database/local_data_source/profile_local_data_source.dart';
+import 'package:smartcard_flutter/core/di/app_loading_notifier.dart';
+import 'package:smartcard_flutter/core/di/avatar_sync_notifier.dart';
+import 'package:smartcard_flutter/core/utils/local_media_store.dart';
+import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
+import 'package:smartcard_flutter/features/customize_theme_screen/data/repositories/theme_repository.dart';
+import 'package:smartcard_flutter/features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';
+import 'package:smartcard_flutter/features/login_screen/data/repositories/auth_repository.dart';
+import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
+import 'package:smartcard_flutter/features/profile_screen/data/models/user_model.dart';
+import 'package:smartcard_flutter/features/profile_screen/data/repositories/user_repository.dart';
+import 'package:smartcard_flutter/features/profile_screen/presentation/viewmodel/profile_viewmodel.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/video_item.dart';
-import 'package:smartcard_flutter/features/profile_screen/data/models/user_model.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/repositories/card_repository.dart';
-import 'package:smartcard_flutter/features/profile_screen/data/repositories/user_repository.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/data/repositories/theme_repository.dart';
-import 'package:smartcard_flutter/features/login_screen/data/repositories/auth_repository.dart';
-import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
-import 'package:smartcard_flutter/core/di/app_loading_notifier.dart';
 
 
 @immutable
@@ -71,17 +78,20 @@ class CardState {
 }
 
 class CardViewModel extends Notifier<CardState> {
-  late final CardRepository _cardRepository;
-  final UserRepository _userRepository = UserRepository();
-  final ThemeRepository _themeRepository = ThemeRepository();
+  final CardRepository _cardRepository;
+  final UserRepository _userRepository;
+  final ThemeRepository _themeRepository;
 
-  CardViewModel([CardRepository? cardRepository]) {
-    if (cardRepository != null) _cardRepository = cardRepository;
-  }
+  CardViewModel([
+    CardRepository? cardRepository,
+    UserRepository? userRepository,
+    ThemeRepository? themeRepository,
+  ])  : _cardRepository = cardRepository ?? CardRepository(),
+        _userRepository = userRepository ?? UserRepository(),
+        _themeRepository = themeRepository ?? ThemeRepository();
 
   @override
   CardState build() {
-    _cardRepository = CardRepository();
     return _buildState();
   }
 
@@ -159,46 +169,44 @@ class CardViewModel extends Notifier<CardState> {
 
     _isLoading = true;
     _errorMessage = null;
+    if (_cards.isEmpty && userId.isNotEmpty) {
+      final cachedCards = await _loadCachedCards(userId);
+      if (cachedCards != null && cachedCards.isNotEmpty) {
+        _cards = cachedCards;
+      }
+    }
+    try {
+      await ref.read(avatarSyncProvider.notifier).hydrateForUser(userId);
+    } catch (_) {}
     // Only notify while loading if we have no cards yet (avoid empty flash during refresh)
     if (_cards.isEmpty) _notify();
 
     try {
-      _cards = await _cardRepository.getCards(
+      final fetchedCards = await _cardRepository.getCards(
         userId,
         fallbackName: _fallbackName,
         fallbackPhone: _fallbackPhone,
         fallbackEmail: _fallbackEmail,
       );
+      if (fetchedCards.isNotEmpty) {
+        _cards = fetchedCards;
+      }
       if (_cards.isNotEmpty) {
         final futures = _cards.map((card) async {
+          final cardUid = card.accountUserId > 0 ? card.accountUserId.toString() : userId;
           CardProfileDetails? details;
           try {
             details = await _userRepository.getCardProfileDetails(
-              userId,
+              cardUid,
               workProfileId: card.workProfileId,
             );
             if (details != null) {
-              final galleryData = await _userRepository.getUserGallery(
-                userId,
-                workProfileId: card.workProfileId,
+              await _resolveCardGalleryAndVideos(
+                cardUid,
+                details,
+                card.workProfileId,
+                queryVideoEndpoint: false,
               );
-              if (galleryData != null) {
-                final rawData = galleryData['data'] is Map ? galleryData['data'] as Map : galleryData;
-                final videosList = rawData['videos'];
-                final youtubeList = rawData['youtube_links'] ?? rawData['youtube'] ?? [];
-                details.existingPhotos = extractGalleryPhotos(galleryData);
-                if (videosList is List && videosList.isNotEmpty) {
-                  details.videos = videosList.map((e) {
-                    if (e is Map<String, dynamic>) return VideoItem.fromJson(e);
-                    if (e is Map) return VideoItem.fromJson(Map<String, dynamic>.from(e));
-                    return VideoItem.fromUrl(e.toString());
-                  }).toList();
-                } else if (youtubeList is List) {
-                  final urls = youtubeList.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
-                  final existingMap = {for (var v in details.videos) v.url: v};
-                  details.videos = urls.map((u) => existingMap[u] ?? VideoItem.fromUrl(u)).toList();
-                }
-              }
             }
           } catch (_) {}
 
@@ -257,11 +265,22 @@ class CardViewModel extends Notifier<CardState> {
         }).toList();
 
         _cards = await Future.wait(futures);
+        await _cacheCardsLocally(userId, _cards);
 
         // Load active card details
         final safeIdx = _currentIndex.clamp(0, _cards.length - 1);
         _currentIndex = safeIdx;
         await _loadDetailedProfile(_cards[safeIdx]);
+
+        // Keep AvatarSyncNotifier aware of primary card image when not explicitly cleared
+        final primaryImg = primaryCard?.profileImageName?.trim() ?? '';
+        if (primaryImg.isNotEmpty) {
+          try {
+            await ref
+                .read(avatarSyncProvider.notifier)
+                .syncFromServer(primaryImg, userId: userId);
+          } catch (_) {}
+        }
       }
     } catch (e) {
       _errorMessage = e.toString();
@@ -272,61 +291,138 @@ class CardViewModel extends Notifier<CardState> {
   }
 
   Future<void> _loadDetailedProfile(CardModel card) async {
+    final targetUserId = card.accountUserId > 0 ? card.accountUserId.toString() : userId;
     try {
-      final targetUserId = card.accountUserId > 0 ? card.accountUserId.toString() : userId;
       final details = await _userRepository.getCardProfileDetails(
         targetUserId,
         workProfileId: card.workProfileId,
       );
       if (details != null) {
-        // Load cached videos for immediate offline & fast availability
-        final cached = await _loadCachedVideos(targetUserId, card.workProfileId);
-        if (cached != null && cached.isNotEmpty) {
-          details.videos = cached;
-        }
-
-        try {
-          final galleryData = await _userRepository.getUserGallery(
-            targetUserId,
-            workProfileId: card.workProfileId,
-          );
-          if (galleryData != null) {
-            final rawData = galleryData['data'] is Map ? galleryData['data'] as Map : galleryData;
-            final videosList = rawData['videos'];
-            final youtubeList = rawData['youtube_links'] ?? rawData['youtube'] ?? [];
-            details.existingPhotos = extractGalleryPhotos(galleryData);
-            if (videosList is List && videosList.isNotEmpty) {
-              details.videos = videosList
-                  .map((e) {
-                    if (e is Map<String, dynamic>) return VideoItem.fromJson(e);
-                    if (e is Map) return VideoItem.fromJson(Map<String, dynamic>.from(e));
-                    return VideoItem.fromUrl(e.toString());
-                  })
-                  .where((v) => v.url.trim().isNotEmpty && v.url.trim().toLowerCase() != 'null')
-                  .toList();
-            } else if (youtubeList is List) {
-              final urls = youtubeList
-                  .map((e) {
-                    if (e is Map) {
-                      return (e['url'] ?? e['link'] ?? e['embed_url'] ?? '').toString().trim();
-                    }
-                    return e.toString().trim();
-                  })
-                  .where((e) => e.isNotEmpty && e.toLowerCase() != 'null' && e != '[object Object]')
-                  .toList();
-              final existingMap = {for (var v in details.videos) v.url: v};
-              details.videos = urls.map((u) => existingMap[u] ?? VideoItem.fromUrl(u)).toList();
-            }
-            // Update cache with freshest videos
-            await _cacheVideosLocally(targetUserId, card.workProfileId, details.videos);
-          }
-        } catch (_) {}
+        await _resolveCardGalleryAndVideos(
+          targetUserId,
+          details,
+          card.workProfileId,
+          queryVideoEndpoint: true,
+        );
         _selectedCardDetails = details;
       } else {
-        _createFallbackCardDetails(card);
+        await _createFallbackCardDetailsWithCache(card, targetUserId);
       }
     } catch (_) {
-      _createFallbackCardDetails(card);
+      await _createFallbackCardDetailsWithCache(card, targetUserId);
+    }
+  }
+
+  Future<void> _resolveCardGalleryAndVideos(
+    String targetUserId,
+    CardProfileDetails details,
+    int workProfileId, {
+    bool queryVideoEndpoint = true,
+  }) async {
+    final cachedGallery = await _loadCachedGallery(targetUserId, workProfileId);
+    final galleryCleared = await _isGalleryExplicitlyCleared(targetUserId, workProfileId);
+    final cachedVideos = await _loadCachedVideos(targetUserId, workProfileId);
+    final videosCleared = await _isVideosExplicitlyCleared(targetUserId, workProfileId);
+
+    if (!galleryCleared && cachedGallery != null && cachedGallery.isNotEmpty) {
+      details.existingPhotos = _mergeUniquePhotos(details.existingPhotos, cachedGallery);
+    }
+    if (!videosCleared && details.videos.isEmpty && cachedVideos != null && cachedVideos.isNotEmpty) {
+      details.videos = cachedVideos;
+    }
+
+    try {
+      final galleryData = await _userRepository.getUserGallery(
+        targetUserId,
+        workProfileId: workProfileId,
+      );
+      if (galleryData != null) {
+        final remotePhotos = extractGalleryPhotos(galleryData);
+        if (remotePhotos.isNotEmpty) {
+          // Keep any still-present local fallback files only if server doesn't have entries yet,
+          // otherwise trust server remote filenames.
+          details.existingPhotos = remotePhotos;
+          await _cacheGalleryLocally(targetUserId, workProfileId, details.existingPhotos, cleared: false);
+        } else if (galleryCleared) {
+          details.existingPhotos = [];
+        }
+
+        final existingMap = {for (final v in details.videos) v.url: v};
+        var remoteVideos = _extractVideoItems(galleryData, existingMap: existingMap);
+
+        if (remoteVideos.isEmpty && queryVideoEndpoint) {
+          final videoEndpointData = await _userRepository.getVideoGallery(
+            targetUserId,
+            workProfileId: workProfileId,
+          );
+          if (videoEndpointData != null) {
+            remoteVideos = _extractVideoItems(videoEndpointData, existingMap: existingMap);
+          }
+        }
+
+        if (remoteVideos.isNotEmpty) {
+          details.videos = remoteVideos;
+          await _cacheVideosLocally(targetUserId, workProfileId, details.videos, cleared: false);
+        } else if (videosCleared) {
+          details.videos = [];
+          await _cacheVideosLocally(targetUserId, workProfileId, const [], cleared: true);
+        }
+      }
+    } catch (_) {}
+  }
+
+  static List<VideoItem> _extractVideoItems(
+    dynamic payload, {
+    Map<String, VideoItem> existingMap = const {},
+  }) {
+    if (payload == null) return [];
+    final rawData = (payload is Map && payload['data'] is Map) ? payload['data'] as Map : payload;
+    if (rawData is! Map) return [];
+
+    final videosList = rawData['videos'];
+    if (videosList is List && videosList.isNotEmpty) {
+      return videosList
+          .map((e) {
+            if (e is Map<String, dynamic>) return VideoItem.fromJson(e);
+            if (e is Map) return VideoItem.fromJson(Map<String, dynamic>.from(e));
+            return VideoItem.fromUrl(e.toString());
+          })
+          .where((v) => v.url.trim().isNotEmpty && v.url.trim().toLowerCase() != 'null')
+          .toList();
+    }
+
+    final youtubeList = rawData['youtube_links'] ?? rawData['youtube'] ?? rawData['links'];
+    if (youtubeList is List && youtubeList.isNotEmpty) {
+      final urls = youtubeList
+          .map((e) {
+            if (e is Map) {
+              return (e['url'] ?? e['link'] ?? e['embed_url'] ?? '').toString().trim();
+            }
+            return e.toString().trim();
+          })
+          .where((e) => e.isNotEmpty && e.toLowerCase() != 'null' && e != '[object Object]')
+          .toList();
+      if (urls.isNotEmpty) {
+        return urls.map((u) => existingMap[u] ?? VideoItem.fromUrl(u)).toList();
+      }
+    }
+    return [];
+  }
+
+  Future<void> _createFallbackCardDetailsWithCache(CardModel card, String targetUserId) async {
+    _createFallbackCardDetails(card);
+    final cachedGallery = await _loadCachedGallery(targetUserId, card.workProfileId);
+    final galleryCleared = await _isGalleryExplicitlyCleared(targetUserId, card.workProfileId);
+    final cachedVideos = await _loadCachedVideos(targetUserId, card.workProfileId);
+    final videosCleared = await _isVideosExplicitlyCleared(targetUserId, card.workProfileId);
+
+    if (_selectedCardDetails != null) {
+      if (!galleryCleared && cachedGallery != null && cachedGallery.isNotEmpty) {
+        _selectedCardDetails!.existingPhotos = cachedGallery;
+      }
+      if (!videosCleared && cachedVideos != null && cachedVideos.isNotEmpty) {
+        _selectedCardDetails!.videos = cachedVideos;
+      }
     }
   }
 
@@ -348,11 +444,15 @@ class CardViewModel extends Notifier<CardState> {
         _notify();
         return;
       }
-      _createFallbackCardDetails(_cards[index]);
+      final targetCard = _cards[index];
+      final targetUid = targetCard.accountUserId > 0
+          ? targetCard.accountUserId.toString()
+          : userId;
+      await _createFallbackCardDetailsWithCache(targetCard, targetUid);
       _isLoading = false;
       _errorMessage = null;
       _notify();
-      await _loadDetailedProfile(_cards[index]);
+      await _loadDetailedProfile(targetCard);
       _notify();
     }
   }
@@ -744,7 +844,35 @@ class CardViewModel extends Notifier<CardState> {
     if (_selectedCardDetails != null) {
       _selectedCardDetails!.profileImageName = '';
     }
+    if (userId.isNotEmpty && _cards.isNotEmpty) {
+      unawaited(_cacheCardsLocally(userId, _cards));
+    }
     UploadUrlResolver.bustCache();
+    _notify();
+  }
+
+  /// Syncs a newly uploaded/updated profile image URL from another ViewModel
+  /// (e.g., ProfileViewModel) into all matching cards & selectedCardDetails immediately.
+  void applySyncedProfileImage(String newImage, {int? targetWorkProfileId}) {
+    final clean = newImage.trim();
+    if (_cards.isNotEmpty) {
+      if (targetWorkProfileId != null) {
+        final idx = _cards.indexWhere((c) => c.workProfileId == targetWorkProfileId);
+        if (idx >= 0) {
+          _cards[idx] = _cards[idx].copyWith(profileImageName: clean);
+        }
+      } else {
+        _cards = _cards.map((c) => c.copyWith(profileImageName: clean)).toList();
+      }
+    }
+    if (_selectedCardDetails != null &&
+        (targetWorkProfileId == null ||
+            currentCard?.workProfileId == targetWorkProfileId)) {
+      _selectedCardDetails!.profileImageName = clean;
+    }
+    if (userId.isNotEmpty && _cards.isNotEmpty) {
+      unawaited(_cacheCardsLocally(userId, _cards));
+    }
     _notify();
   }
 
@@ -820,6 +948,23 @@ class CardViewModel extends Notifier<CardState> {
     return [];
   }
 
+  static List<String> _mergeUniquePhotos(
+    List<String> existing,
+    List<String> additions,
+  ) {
+    final merged = <String>[];
+    final seen = <String>{};
+    for (final item in [...existing, ...additions]) {
+      final clean = item.trim();
+      if (clean.isEmpty) continue;
+      final canonical = UploadUrlResolver.stripCacheBuster(clean);
+      if (seen.add(canonical)) {
+        merged.add(clean);
+      }
+    }
+    return merged;
+  }
+
   Future<void> handleUploadGalleryImages(List<XFile> newFiles) async {
     _isBusy = true;
     _errorMessage = null;
@@ -827,26 +972,82 @@ class CardViewModel extends Notifier<CardState> {
     AppLoadingService.instance.startTask();
     try {
       final targetWorkProfileId = currentCard?.workProfileId;
+      final targetUid = (currentCard != null && currentCard!.accountUserId > 0)
+          ? currentCard!.accountUserId.toString()
+          : userId;
+      final previousPhotos =
+          List<String>.from(_selectedCardDetails?.existingPhotos ?? []);
+
+      // Copy temporary/cache picked files into durable app documents dir
+      final durableFiles = <XFile>[];
+      final durablePaths = <String>[];
+      for (final f in newFiles) {
+        final durablePath = await LocalMediaStore.persistPickedMedia(
+          f.path,
+          category: 'gallery',
+        );
+        durablePaths.add(durablePath);
+        durableFiles.add(
+          XFile(
+            durablePath,
+            name: f.name,
+            mimeType: f.mimeType,
+          ),
+        );
+      }
+
+      // Show optimistic local previews immediately
+      if (_selectedCardDetails != null && durablePaths.isNotEmpty) {
+        _selectedCardDetails!.existingPhotos =
+            _mergeUniquePhotos(previousPhotos, durablePaths);
+        _notify();
+      }
+
       final uploadRes = await _userRepository.uploadGalleryImages(
-        userId,
-        newFiles,
+        targetUid,
+        durableFiles,
         workProfileId: targetWorkProfileId,
       );
       if (uploadRes == null || uploadRes['success'] == false) {
         final msg = uploadRes?['message']?.toString().trim() ?? '';
         _errorMessage = msg.isNotEmpty ? msg : 'Failed to upload gallery images';
+        if (_selectedCardDetails != null) {
+          _selectedCardDetails!.existingPhotos = previousPhotos;
+        }
         return;
       }
+
       UploadUrlResolver.bustCache();
       final uploadedPhotos = extractGalleryPhotos(uploadRes);
-      if (uploadedPhotos.isNotEmpty && _selectedCardDetails != null) {
-        _selectedCardDetails!.existingPhotos = uploadedPhotos;
+      final newRemoteOrFallback =
+          uploadedPhotos.isNotEmpty ? uploadedPhotos : durablePaths;
+      final mergedAfterUpload =
+          _mergeUniquePhotos(previousPhotos, newRemoteOrFallback);
+
+      if (_selectedCardDetails != null) {
+        _selectedCardDetails!.existingPhotos = mergedAfterUpload;
         _notify();
       }
-      // Re-fetch cards from server; preserve uploaded photos if the server
-      // hasn't yet reflected them (eventual consistency).
-      final savedPhotos = List<String>.from(uploadedPhotos);
-      final refreshUserId = _activeUserId.isNotEmpty ? _activeUserId : userId;
+      await _cacheGalleryLocally(
+        targetUid,
+        targetWorkProfileId,
+        mergedAfterUpload,
+        cleared: false,
+      );
+      await LocalMediaStore.evictImageCaches(
+        mergedAfterUpload,
+        type: 'gallery',
+      );
+
+      // Clean up temporary durable copies once server returned canonical filenames
+      if (uploadedPhotos.isNotEmpty) {
+        for (final localCopy in durablePaths) {
+          unawaited(LocalMediaStore.deleteOwnedFile(localCopy));
+        }
+      }
+
+      // Re-fetch cards from server; preserve merged photos if server hasn't reflected them yet.
+      final refreshUserId = _activeUserId.isNotEmpty ? _activeUserId : targetUid;
       await fetchCards(refreshUserId);
       if (targetWorkProfileId != null && _cards.isNotEmpty) {
         final matchedIdx = _cards.indexWhere((c) => c.workProfileId == targetWorkProfileId);
@@ -855,21 +1056,23 @@ class CardViewModel extends Notifier<CardState> {
           await _loadDetailedProfile(_cards[matchedIdx]);
         }
       }
-      // If the server returned empty gallery (not yet synced), restore the
-      // photos we just uploaded so the UI shows them immediately.
-      if (savedPhotos.isNotEmpty && _selectedCardDetails != null) {
-        final serverPhotos = _selectedCardDetails!.existingPhotos;
-        if (serverPhotos.isEmpty) {
-          _selectedCardDetails!.existingPhotos = savedPhotos;
+
+      if (_selectedCardDetails != null) {
+        final serverRemoteOnly = _selectedCardDetails!.existingPhotos
+            .where((p) => !UploadUrlResolver.isLocalFilePath(p))
+            .toList();
+        if (serverRemoteOnly.isEmpty) {
+          _selectedCardDetails!.existingPhotos = mergedAfterUpload;
         } else {
-          // Merge: add any uploaded photos the server didn't return yet.
-          final existing = serverPhotos.toSet();
-          for (final p in savedPhotos) {
-            if (!existing.contains(p)) {
-              serverPhotos.add(p);
-            }
-          }
+          final merged = _mergeUniquePhotos(serverRemoteOnly, uploadedPhotos);
+          _selectedCardDetails!.existingPhotos = merged;
         }
+        await _cacheGalleryLocally(
+          targetUid,
+          targetWorkProfileId,
+          _selectedCardDetails!.existingPhotos,
+          cleared: false,
+        );
       }
       _successMessage = 'Gallery images updated successfully!';
     } catch (e) {
@@ -951,6 +1154,7 @@ class CardViewModel extends Notifier<CardState> {
           userId,
           currentCard!.workProfileId,
           _selectedCardDetails!.videos,
+          cleared: _selectedCardDetails!.videos.isEmpty,
         );
         _successMessage = 'Card updated successfully!';
       }
@@ -970,23 +1174,138 @@ class CardViewModel extends Notifier<CardState> {
     }
   }
 
-  Future<void> handleUploadProfileImage(String path, dynamic crop) async {
+  static String? _extractUploadedMediaPath(
+    Map<String, dynamic>? response,
+    List<String> candidateKeys,
+  ) {
+    if (response == null) return null;
+    final mapsToCheck = <Map>[
+      response,
+      if (response['data'] is Map) response['data'] as Map,
+      if (response['work'] is Map) response['work'] as Map,
+      if (response['user'] is Map) response['user'] as Map,
+      if (response['data'] is Map && (response['data'] as Map)['work'] is Map)
+        (response['data'] as Map)['work'] as Map,
+    ];
+    for (final m in mapsToCheck) {
+      for (final key in candidateKeys) {
+        final raw = m[key]?.toString().trim() ?? '';
+        if (raw.isNotEmpty &&
+            raw.toLowerCase() != 'null' &&
+            raw.toLowerCase() != 'undefined') {
+          return raw;
+        }
+      }
+    }
+    return null;
+  }
+
+  Future<bool> handleUploadProfileImage(String path, dynamic crop) async {
+    final targetUserId = userId;
+    final wpId = currentCard?.workProfileId;
+    final oldUrl = currentCard?.profileImageName ?? _selectedCardDetails?.profileImageName;
+
+    String durablePath = path;
+    try {
+      durablePath = await ref.read(avatarSyncProvider.notifier).beginProfileUpload(
+            path,
+            userId: targetUserId,
+            previousUrls: [oldUrl],
+          );
+    } catch (_) {
+      durablePath = await LocalMediaStore.persistPickedMedia(
+        path,
+        category: 'profile',
+      );
+      UploadUrlResolver.bustCache();
+    }
+
     _isBusy = true;
     _errorMessage = null;
     _notify();
     AppLoadingService.instance.startTask();
     try {
-      await _userRepository.uploadProfileImage(
-        userId,
-        path,
+      final response = await _userRepository.uploadProfileImage(
+        targetUserId,
+        durablePath,
         crop as Map<String, dynamic>?,
-        workProfileId: currentCard?.workProfileId,
+        workProfileId: wpId,
       );
-      UploadUrlResolver.bustCache();
+      if (response == null || response['success'] == false) {
+        try {
+          await ref
+              .read(avatarSyncProvider.notifier)
+              .failProfileUpload(userId: targetUserId, revertLocal: true);
+        } catch (_) {}
+        _errorMessage = 'Failed to upload profile image';
+        return false;
+      }
+
+      final extracted = _extractUploadedMediaPath(
+        response,
+        const ['profile_image', 'image', 'filename', 'url'],
+      );
+
+      await fetchCards(targetUserId);
+
+      final updatedCardImg =
+          currentCard?.profileImageName ?? _selectedCardDetails?.profileImageName ?? '';
+      final effectiveRemoteUrl = (extracted != null && extracted.isNotEmpty)
+          ? extracted
+          : (updatedCardImg.isNotEmpty ? updatedCardImg : durablePath);
+
+      try {
+        await ref.read(avatarSyncProvider.notifier).completeProfileUpload(
+              userId: targetUserId,
+              remoteUrl: effectiveRemoteUrl,
+              localPath: durablePath,
+            );
+      } catch (_) {
+        UploadUrlResolver.bustCache();
+      }
+      await LocalMediaStore.evictImageCaches(
+        [oldUrl, effectiveRemoteUrl],
+        type: 'profile',
+      );
+
+      applySyncedProfileImage(
+        effectiveRemoteUrl,
+        targetWorkProfileId: wpId,
+      );
+
+      // Keep ProfileViewModel, AuthViewModel, DashboardViewModel & cached user in sync
+      if (currentCard?.isPrimary == true || _cards.length <= 1) {
+        try {
+          ref
+              .read(profileViewModelProvider.notifier)
+              .applySyncedProfileImage(effectiveRemoteUrl);
+        } catch (_) {}
+        try {
+          final authNotifier = ref.read(authViewModelProvider.notifier);
+          final cur = authNotifier.currentUser;
+          if (cur != null) {
+            final updatedUser = cur.copyWith(profileImage: effectiveRemoteUrl);
+            authNotifier.updateUser(updatedUser);
+            unawaited(ProfileLocalDataSource().saveUser(updatedUser));
+          }
+        } catch (_) {}
+        try {
+          ref
+              .read(dashboardViewModelProvider.notifier)
+              .setProfileImageUrl(effectiveRemoteUrl);
+        } catch (_) {}
+      }
+
       _successMessage = 'Profile image updated successfully!';
-      await fetchCards(userId);
+      return true;
     } catch (e) {
+      try {
+        await ref
+            .read(avatarSyncProvider.notifier)
+            .failProfileUpload(userId: targetUserId, revertLocal: true);
+      } catch (_) {}
       _errorMessage = 'Failed to upload profile image: $e';
+      return false;
     } finally {
       _isBusy = false;
       _notify();
@@ -994,23 +1313,86 @@ class CardViewModel extends Notifier<CardState> {
     }
   }
 
-  Future<void> handleUploadCompanyLogo(String path, dynamic crop) async {
+  Future<bool> handleUploadCompanyLogo(String path, dynamic crop) async {
+    final targetUserId = userId;
+    final wpId = currentCard?.workProfileId ?? 0;
+    final oldLogo = currentCard?.companyLogo ?? _selectedCardDetails?.companyLogoName;
+
+    String durablePath = path;
+    try {
+      durablePath = await ref.read(avatarSyncProvider.notifier).beginLogoUpload(
+            path,
+            workProfileId: wpId,
+            userId: targetUserId,
+            previousUrls: [oldLogo],
+          );
+    } catch (_) {
+      durablePath = await LocalMediaStore.persistPickedMedia(
+        path,
+        category: 'logo',
+      );
+      UploadUrlResolver.bustCache();
+    }
+
     _isBusy = true;
     _errorMessage = null;
     _notify();
     AppLoadingService.instance.startTask();
     try {
-      await _userRepository.uploadCompanyLogo(
-        userId,
-        path,
+      final response = await _userRepository.uploadCompanyLogo(
+        targetUserId,
+        durablePath,
         crop as Map<String, dynamic>?,
-        workProfileId: currentCard?.workProfileId,
+        workProfileId: wpId > 0 ? wpId : null,
       );
-      UploadUrlResolver.bustCache();
+      if (response == null || response['success'] == false) {
+        try {
+          await ref.read(avatarSyncProvider.notifier).clearLogo(
+                workProfileId: wpId,
+                userId: targetUserId,
+              );
+        } catch (_) {}
+        _errorMessage = 'Failed to upload company logo';
+        return false;
+      }
+
+      final extractedLogo = _extractUploadedMediaPath(
+        response,
+        const ['company_logo', 'logo', 'image', 'filename', 'url'],
+      );
+      if (extractedLogo != null && extractedLogo.isNotEmpty) {
+        if (_selectedCardDetails != null) {
+          _selectedCardDetails!.companyLogoName = extractedLogo;
+        }
+        if (_cards.isNotEmpty && _currentIndex >= 0 && _currentIndex < _cards.length) {
+          _cards[_currentIndex] = _cards[_currentIndex].copyWith(companyLogo: extractedLogo);
+          await _cacheCardsLocally(targetUserId, _cards);
+        }
+      }
+
+      await fetchCards(targetUserId);
+
+      final finalLogo = currentCard?.companyLogo ??
+          _selectedCardDetails?.companyLogoName ??
+          extractedLogo;
+      try {
+        await ref.read(avatarSyncProvider.notifier).completeLogoUpload(
+              workProfileId: wpId,
+              userId: targetUserId,
+              remoteUrl: finalLogo,
+            );
+      } catch (_) {
+        UploadUrlResolver.bustCache();
+      }
+      await LocalMediaStore.evictImageCaches(
+        [oldLogo, finalLogo],
+        type: 'logo',
+      );
       _successMessage = 'Company logo updated successfully!';
-      await fetchCards(userId);
+      return true;
     } catch (e) {
       _errorMessage = 'Failed to upload company logo: $e';
+      return false;
     } finally {
       _isBusy = false;
       _notify();
@@ -1021,6 +1403,7 @@ class CardViewModel extends Notifier<CardState> {
   Future<void> handleRemoveProfileImage([String? passedUserId]) async {
     final targetUserId = (passedUserId != null && passedUserId.isNotEmpty) ? passedUserId : userId;
     if (targetUserId.isEmpty) return;
+    final oldUrl = currentCard?.profileImageName ?? _selectedCardDetails?.profileImageName;
 
     _isBusy = true;
     _errorMessage = null;
@@ -1031,13 +1414,38 @@ class CardViewModel extends Notifier<CardState> {
         targetUserId,
         workProfileId: currentCard?.workProfileId,
       );
-      UploadUrlResolver.bustCache();
+      try {
+        await ref.read(avatarSyncProvider.notifier).clearProfileImage(
+              userId: targetUserId,
+              previousUrls: [oldUrl],
+            );
+      } catch (_) {
+        UploadUrlResolver.bustCache();
+      }
+      await LocalMediaStore.evictImageCaches([oldUrl], type: 'profile');
+
       if (_selectedCardDetails != null) {
         _selectedCardDetails!.profileImageName = '';
       }
       if (_cards.isNotEmpty && _currentIndex >= 0 && _currentIndex < _cards.length) {
         _cards[_currentIndex] = _cards[_currentIndex].copyWith(profileImageName: '');
       }
+      if (targetUserId.isNotEmpty && _cards.isNotEmpty) {
+        await _cacheCardsLocally(targetUserId, _cards);
+      }
+      try {
+        ref.read(profileViewModelProvider.notifier).applySyncedProfileImage('');
+      } catch (_) {}
+      try {
+        final authNotifier = ref.read(authViewModelProvider.notifier);
+        if (authNotifier.currentUser != null) {
+          authNotifier.updateUser(authNotifier.currentUser!.copyWith(profileImage: ''));
+        }
+      } catch (_) {}
+      try {
+        ref.read(dashboardViewModelProvider.notifier).setProfileImageUrl('', clear: true);
+      } catch (_) {}
+
       _successMessage = 'Profile photo removed successfully!';
       try {
         await fetchCards(targetUserId);
@@ -1054,6 +1462,8 @@ class CardViewModel extends Notifier<CardState> {
   Future<void> handleRemoveCompanyLogo([String? passedUserId]) async {
     final targetUserId = (passedUserId != null && passedUserId.isNotEmpty) ? passedUserId : userId;
     if (targetUserId.isEmpty) return;
+    final wpId = currentCard?.workProfileId ?? 0;
+    final oldLogo = currentCard?.companyLogo ?? _selectedCardDetails?.companyLogoName;
 
     _isBusy = true;
     _errorMessage = null;
@@ -1062,15 +1472,25 @@ class CardViewModel extends Notifier<CardState> {
     try {
       await _userRepository.deleteCompanyLogo(
         targetUserId,
-        workProfileId: currentCard?.workProfileId,
+        workProfileId: wpId > 0 ? wpId : null,
       );
-      UploadUrlResolver.bustCache();
+      try {
+        await ref.read(avatarSyncProvider.notifier).clearLogo(
+              workProfileId: wpId,
+              userId: targetUserId,
+              previousUrls: [oldLogo],
+            );
+      } catch (_) {
+        UploadUrlResolver.bustCache();
+      }
+      await LocalMediaStore.evictImageCaches([oldLogo], type: 'logo');
       if (_selectedCardDetails != null) {
         _selectedCardDetails!.companyLogoName = '';
       }
       if (_cards.isNotEmpty && _currentIndex >= 0 && _currentIndex < _cards.length) {
         _cards[_currentIndex] = _cards[_currentIndex].copyWith(companyLogo: '');
       }
+      await _cacheCardsLocally(targetUserId, _cards);
       _successMessage = 'Company logo removed successfully!';
       try {
         await fetchCards(targetUserId);
@@ -1098,16 +1518,34 @@ class CardViewModel extends Notifier<CardState> {
     _errorMessage = null;
     _notify();
     try {
-      await _userRepository.deleteGalleryImage(
-        userId,
-        photo,
-        workProfileId: currentCard!.workProfileId,
-      );
+      final wpId = currentCard!.workProfileId;
+      final targetUid = currentCard!.accountUserId > 0
+          ? currentCard!.accountUserId.toString()
+          : userId;
+
+      if (UploadUrlResolver.isLocalFilePath(photo)) {
+        await LocalMediaStore.deleteOwnedFile(photo);
+      } else {
+        await _userRepository.deleteGalleryImage(
+          targetUid,
+          photo,
+          workProfileId: wpId,
+        );
+      }
+      await LocalMediaStore.evictImageCaches([photo], type: 'gallery');
+      UploadUrlResolver.bustCache();
+
       if (_selectedCardDetails != null) {
         _selectedCardDetails!.existingPhotos.remove(photo);
+        await _cacheGalleryLocally(
+          targetUid,
+          wpId,
+          _selectedCardDetails!.existingPhotos,
+          cleared: _selectedCardDetails!.existingPhotos.isEmpty,
+        );
       }
       _successMessage = 'Image removed successfully!';
-      await fetchCards(userId);
+      await fetchCards(targetUid);
       if (currentCard != null) {
         await _loadDetailedProfile(currentCard!);
       }
@@ -1142,21 +1580,127 @@ class CardViewModel extends Notifier<CardState> {
     _notify();
   }
 
-  // --- Video Collection Management & Local Persistence ---
+  // --- Cards, Gallery & Video Collection Local Persistence ---
+
+  String _cardsCacheKey(String uid) => 'card_list_$uid';
+
+  Future<void> _cacheCardsLocally(String uid, List<CardModel> cards) async {
+    if (uid.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = jsonEncode(cards.map((c) => c.toJson()).toList());
+      await prefs.setString(_cardsCacheKey(uid), encoded);
+    } catch (_) {}
+  }
+
+  Future<List<CardModel>?> _loadCachedCards(String uid) async {
+    if (uid.isEmpty) return null;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cachedStr = prefs.getString(_cardsCacheKey(uid));
+      if (cachedStr != null && cachedStr.isNotEmpty) {
+        final decoded = jsonDecode(cachedStr);
+        if (decoded is List) {
+          final parsed = <CardModel>[];
+          final fallbackId = int.tryParse(uid) ?? 0;
+          for (var i = 0; i < decoded.length; i++) {
+            final item = decoded[i];
+            if (item is Map) {
+              parsed.add(
+                CardModel.fromJson(
+                  Map<String, dynamic>.from(item),
+                  i,
+                  fallbackId,
+                  _fallbackName,
+                  _fallbackPhone,
+                  _fallbackEmail,
+                ),
+              );
+            }
+          }
+          return parsed;
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  String _galleryCacheKey(String uid, int? workProfileId) =>
+      'card_gallery_${uid}_${workProfileId ?? 0}';
+
+  String _galleryClearedKey(String uid, int? workProfileId) =>
+      'card_gallery_cleared_${uid}_${workProfileId ?? 0}';
+
+  Future<void> _cacheGalleryLocally(
+    String uid,
+    int? workProfileId,
+    List<String> photos, {
+    bool cleared = false,
+  }) async {
+    if (uid.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_galleryCacheKey(uid, workProfileId), jsonEncode(photos));
+      await prefs.setBool(_galleryClearedKey(uid, workProfileId), cleared);
+    } catch (_) {}
+  }
+
+  Future<List<String>?> _loadCachedGallery(
+    String uid,
+    int? workProfileId,
+  ) async {
+    if (uid.isEmpty) return null;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cachedStr = prefs.getString(_galleryCacheKey(uid, workProfileId));
+      if (cachedStr != null && cachedStr.isNotEmpty) {
+        final decoded = jsonDecode(cachedStr);
+        if (decoded is List) {
+          return decoded
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .toList();
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<bool> _isGalleryExplicitlyCleared(
+    String uid,
+    int? workProfileId,
+  ) async {
+    if (uid.isEmpty) return false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_galleryClearedKey(uid, workProfileId)) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 
   String _videoCacheKey(String uid, int? workProfileId) {
     return 'card_videos_${uid}_${workProfileId ?? 0}';
   }
 
+  String _videoClearedKey(String uid, int? workProfileId) {
+    return 'card_videos_cleared_${uid}_${workProfileId ?? 0}';
+  }
+
   Future<void> _cacheVideosLocally(
     String uid,
     int? workProfileId,
-    List<VideoItem> videos,
-  ) async {
+    List<VideoItem> videos, {
+    bool? cleared,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final encoded = jsonEncode(videos.map((v) => v.toJson()).toList());
       await prefs.setString(_videoCacheKey(uid, workProfileId), encoded);
+      await prefs.setBool(
+        _videoClearedKey(uid, workProfileId),
+        cleared ?? videos.isEmpty,
+      );
     } catch (_) {}
   }
 
@@ -1177,6 +1721,18 @@ class CardViewModel extends Notifier<CardState> {
       }
     } catch (_) {}
     return null;
+  }
+
+  Future<bool> _isVideosExplicitlyCleared(
+    String uid,
+    int? workProfileId,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_videoClearedKey(uid, workProfileId)) ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Adds a new video to the currently selected card
@@ -1205,8 +1761,8 @@ class CardViewModel extends Notifier<CardState> {
         : userId;
     final wpId = currentCard?.workProfileId;
 
-    // Cache locally immediately
-    await _cacheVideosLocally(targetUserId, wpId, updated);
+    // Cache locally immediately (explicitly NOT cleared)
+    await _cacheVideosLocally(targetUserId, wpId, updated, cleared: false);
 
     // Sync to backend
     try {
@@ -1222,7 +1778,7 @@ class CardViewModel extends Notifier<CardState> {
       return true;
     } catch (e) {
       // Kept locally if backend network fails
-      _errorMessage = 'Video saved locally';
+      _errorMessage = 'Video saved locally (will sync when online)';
       _notify();
       return true;
     }
@@ -1243,7 +1799,7 @@ class CardViewModel extends Notifier<CardState> {
         : userId;
     final wpId = currentCard?.workProfileId;
 
-    await _cacheVideosLocally(targetUserId, wpId, updated);
+    await _cacheVideosLocally(targetUserId, wpId, updated, cleared: false);
 
     try {
       await _userRepository.updateYoutubeLinks(
@@ -1257,7 +1813,7 @@ class CardViewModel extends Notifier<CardState> {
       _notify();
       return true;
     } catch (e) {
-      _errorMessage = 'Updated locally';
+      _errorMessage = 'Updated locally (will sync when online)';
       _notify();
       return true;
     }
@@ -1278,7 +1834,12 @@ class CardViewModel extends Notifier<CardState> {
         : userId;
     final wpId = currentCard?.workProfileId;
 
-    await _cacheVideosLocally(targetUserId, wpId, updated);
+    await _cacheVideosLocally(
+      targetUserId,
+      wpId,
+      updated,
+      cleared: updated.isEmpty,
+    );
 
     try {
       await _userRepository.updateYoutubeLinks(
@@ -1292,7 +1853,7 @@ class CardViewModel extends Notifier<CardState> {
       _notify();
       return true;
     } catch (e) {
-      _errorMessage = 'Removed locally';
+      _errorMessage = 'Removed locally (will sync when online)';
       _notify();
       return true;
     }

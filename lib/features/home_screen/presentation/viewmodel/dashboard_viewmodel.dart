@@ -78,6 +78,21 @@ class DashboardViewModel extends Notifier<DashboardState> {
     state = state.copyWith();
   }
 
+  void setProfileImageUrl(String? url, {bool clear = false}) {
+    final trimmed = url?.trim();
+    final shouldClear = clear || (trimmed != null && trimmed.isEmpty);
+    state = DashboardState(
+      banners: state.banners,
+      profileImageUrl: shouldClear ? '' : (trimmed ?? state.profileImageUrl),
+      recentActivity: state.recentActivity,
+      stats: state.stats,
+      isLoading: state.isLoading,
+      error: state.error,
+      currentIndex: state.currentIndex,
+      currentPage: state.currentPage,
+    );
+  }
+
   Future<void> loadDashboard() async {
     state = state.copyWith(isLoading: true, clearError: true, currentPage: 1);
     try {

@@ -8,7 +8,6 @@ import 'package:smartcard_flutter/core/utils/responsive.dart';
 import 'package:smartcard_flutter/core/widgets/global_bottom_nav.dart';
 import 'package:smartcard_flutter/core/widgets/circular_profile_avatar.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
-import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 
 class SubscriptionScreen extends ConsumerStatefulWidget {
   const SubscriptionScreen({super.key});
@@ -667,9 +666,16 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
     final authVm = ref.watch(authViewModelProvider);
     final profileVm = ref.watch(profileViewModelProvider);
     final cardVm = ref.watch(cardViewModelProvider);
+    final avatarSync = ref.watch(avatarSyncProvider);
     final user = profileVm.user ?? authVm.currentUser;
-    final cardImage = cardVm.currentCard?.profileImageName;
-    final profileImage = (cardImage != null && cardImage.isNotEmpty) ? cardImage : user?.profileImage;
+    final resolvedAvatar = AvatarSyncNotifier.resolveUserAvatar(
+      syncState: avatarSync,
+      user: user,
+      primaryCard: cardVm.primaryCard,
+      currentCard: cardVm.currentCard,
+      cards: cardVm.cards,
+      preferCurrentCard: true,
+    );
 
     final successMessage = ref.watch(subscriptionViewModelProvider.select((vm) => vm.successMessage,
     ));
@@ -793,9 +799,9 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                       CircularProfileAvatar(
                         radius: 30,
                         size: 60,
-                        imageUrl: profileImage != null && profileImage.isNotEmpty
-                            ? UploadUrlResolver.resolve(profileImage, type: 'profile')
-                            : null,
+                        imageUrl: resolvedAvatar.imageUrl,
+                        imagePath: resolvedAvatar.localFilePath,
+                        imageVersion: resolvedAvatar.version,
                         fallbackText: user?.initials ?? 'U',
                         backgroundColor: AppColors.primaryRed,
                         foregroundColor: Colors.white,

@@ -10,7 +10,6 @@ import 'package:smartcard_flutter/features/full_card_view_screen/presentation/vi
 import 'package:smartcard_flutter/core/widgets/smart_cards_logo.dart';
 import 'package:smartcard_flutter/core/widgets/theme_toggle_switch.dart';
 import 'package:smartcard_flutter/core/widgets/profile_menu_bottom_sheet.dart';
-import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 
 enum MasterHeaderStyle {
   standard,
@@ -127,30 +126,16 @@ class MasterAppBar extends ConsumerWidget implements PreferredSizeWidget {
     final profileViewModel = ref.watch(profileViewModelProvider);
     final authViewModel = ref.watch(authViewModelProvider);
     final cardViewModel = ref.watch(cardViewModelProvider);
+    final avatarSync = ref.watch(avatarSyncProvider);
     final user = profileViewModel.user ?? authViewModel.currentUser;
-    
-    // Mandatory Profile Image Waterfall Resolution:
-    // 1. Primary Card Profile Image
-    // 2. Secondary Card Profile Image (first available)
-    // 3. User Profile Image
-    String? cardImage;
-    final primaryCard = cardViewModel.primaryCard;
-    if (primaryCard?.profileImageName != null && primaryCard!.profileImageName!.trim().isNotEmpty) {
-      cardImage = primaryCard.profileImageName!.trim();
-    } else {
-      for (final card in cardViewModel.cards) {
-        if (card.profileImageName != null && card.profileImageName!.trim().isNotEmpty) {
-          cardImage = card.profileImageName!.trim();
-          break;
-        }
-      }
-    }
 
-    if (cardImage == null || cardImage.isEmpty) {
-      if (user?.profileImage != null && user!.profileImage!.trim().isNotEmpty) {
-        cardImage = user.profileImage!.trim();
-      }
-    }
+    final resolvedAvatar = AvatarSyncNotifier.resolveUserAvatar(
+      syncState: avatarSync,
+      user: user,
+      primaryCard: cardViewModel.primaryCard,
+      currentCard: cardViewModel.currentCard,
+      cards: cardViewModel.cards,
+    );
 
     const headerTextColor = Colors.white;
     final canPop = showBackButton ?? Navigator.canPop(context);
@@ -208,12 +193,12 @@ class MasterAppBar extends ConsumerWidget implements PreferredSizeWidget {
                     ? _buildProfileIconWithText(
                         effectiveProfileTap,
                         user,
-                        cardImage,
+                        resolvedAvatar,
                       )
                     : _buildSimpleProfileIcon(
                         effectiveProfileTap,
                         user,
-                        cardImage,
+                        resolvedAvatar,
                         size: 38.0,
                         borderWidth: 2.0,
                       ),
@@ -273,12 +258,10 @@ class MasterAppBar extends ConsumerWidget implements PreferredSizeWidget {
   Widget _buildSimpleProfileIcon(
     VoidCallback? onTap,
     UserModel? user,
-    String? cardImage, {
+    ResolvedAvatarData resolvedAvatar, {
     double size = 42.0,
     double borderWidth = 2.5,
   }) {
-    final imagePath =
-        (cardImage != null && cardImage.isNotEmpty) ? cardImage : user?.profileImage;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -302,9 +285,9 @@ class MasterAppBar extends ConsumerWidget implements PreferredSizeWidget {
               radius: size / 2,
               size: size,
               animateRing: false,
-              imageUrl: imagePath != null && imagePath.isNotEmpty
-                  ? UploadUrlResolver.resolve(imagePath, type: 'profile')
-                  : null,
+              imageUrl: resolvedAvatar.imageUrl,
+              imagePath: resolvedAvatar.localFilePath,
+              imageVersion: resolvedAvatar.version,
               fallbackText: user?.displayName.isNotEmpty == true
                   ? user!.displayName[0].toUpperCase()
                   : 'U',
@@ -317,9 +300,12 @@ class MasterAppBar extends ConsumerWidget implements PreferredSizeWidget {
     );
   }
 
-  Widget _buildProfileIconWithText(VoidCallback? onTap, UserModel? user, String? cardImage) {
+  Widget _buildProfileIconWithText(
+    VoidCallback? onTap,
+    UserModel? user,
+    ResolvedAvatarData resolvedAvatar,
+  ) {
     final displayName = user?.displayName.isNotEmpty == true ? user!.displayName : 'User';
-    final imagePath = (cardImage != null && cardImage.isNotEmpty) ? cardImage : user?.profileImage;
     return InkWell(
       onTap: onTap,
       child: Column(
@@ -332,9 +318,9 @@ class MasterAppBar extends ConsumerWidget implements PreferredSizeWidget {
               radius: 16,
               size: 32,
               animateRing: false,
-              imageUrl: imagePath != null && imagePath.isNotEmpty
-                  ? UploadUrlResolver.resolve(imagePath, type: 'profile')
-                  : null,
+              imageUrl: resolvedAvatar.imageUrl,
+              imagePath: resolvedAvatar.localFilePath,
+              imageVersion: resolvedAvatar.version,
               fallbackText: user?.displayName.isNotEmpty == true ? user!.displayName[0].toUpperCase() : 'U',
               backgroundColor: Colors.white,
               foregroundColor: AppColors.primaryRed,

@@ -1,16 +1,13 @@
-import 'dart:io';
 import 'dart:math' as math;
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
-import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
-import 'package:smartcard_flutter/core/utils/safe_base64.dart';
+import 'package:smartcard_flutter/core/widgets/smart_media_image.dart';
 
 class CircularProfileAvatar extends StatefulWidget {
   final double radius;
   final String? imageUrl;
   final String? imagePath;
+  final int? imageVersion;
   final String fallbackText;
   final Color? backgroundColor;
   final Color? foregroundColor;
@@ -27,6 +24,7 @@ class CircularProfileAvatar extends StatefulWidget {
     required this.radius,
     this.imageUrl,
     this.imagePath,
+    this.imageVersion,
     this.fallbackText = 'U',
     this.backgroundColor,
     this.foregroundColor,
@@ -143,68 +141,26 @@ class _CircularProfileAvatarState extends State<CircularProfileAvatar>
 
 
   Widget _buildImageContent() {
-    final hasImage = (widget.imageUrl != null && widget.imageUrl!.trim().isNotEmpty && widget.imageUrl!.trim().toLowerCase() != 'null') ||
-        (widget.imagePath != null && widget.imagePath!.trim().isNotEmpty && widget.imagePath!.trim().toLowerCase() != 'null');
+    final hasImageUrl = widget.imageUrl != null &&
+        widget.imageUrl!.trim().isNotEmpty &&
+        widget.imageUrl!.trim().toLowerCase() != 'null';
+    final hasLocalPath = widget.imagePath != null &&
+        widget.imagePath!.trim().isNotEmpty &&
+        widget.imagePath!.trim().toLowerCase() != 'null';
 
-    if (!hasImage) {
+    if (!hasImageUrl && !hasLocalPath) {
       return _fallbackContent();
     }
 
-    // Handle image URLs (network, data URI, or server upload path)
-    if (widget.imageUrl != null && widget.imageUrl!.trim().isNotEmpty && widget.imageUrl!.trim().toLowerCase() != 'null') {
-      final raw = widget.imageUrl!.trim();
-      final resolvedUrl = UploadUrlResolver.resolve(raw, type: 'profile');
-
-      if (resolvedUrl.startsWith('data:image') || resolvedUrl.startsWith('data:')) {
-        try {
-          final base64Bytes = safeBase64Decode(resolvedUrl);
-          if (base64Bytes == null) return _fallbackContent();
-          return Image.memory(
-            base64Bytes,
-            fit: BoxFit.cover,
-            filterQuality: FilterQuality.high,
-            isAntiAlias: true,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => _fallbackContent(),
-          );
-        } catch (_) {
-          return _fallbackContent();
-        }
-      }
-
-      if (resolvedUrl.startsWith('http://') || resolvedUrl.startsWith('https://')) {
-        return CachedNetworkImage(
-          imageUrl: resolvedUrl,
-          cacheKey: widget.cacheKey ?? resolvedUrl.split('?').first,
-          fit: BoxFit.cover,
-          filterQuality: FilterQuality.high,
-          useOldImageOnUrlChange: true,
-          fadeInDuration: Duration.zero,
-          fadeOutDuration: Duration.zero,
-          placeholder: (_, _) => _fallbackContent(),
-          errorWidget: (_, _, _) => _fallbackContent(),
-        );
-      }
-    }
-
-    // Handle local file images
-    if (!kIsWeb && widget.imagePath != null && widget.imagePath!.isNotEmpty) {
-      try {
-        final file = File(widget.imagePath!);
-        if (file.existsSync()) {
-          return Image.file(
-            file,
-            fit: BoxFit.cover,
-            filterQuality: FilterQuality.high,
-            isAntiAlias: true,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => _fallbackContent(),
-          );
-        }
-      } catch (_) {}
-    }
-
-    return _fallbackContent();
+    return SmartMediaImage(
+      imageUrl: widget.imageUrl,
+      localFilePath: widget.imagePath,
+      mediaType: 'profile',
+      imageVersion: widget.imageVersion,
+      fit: BoxFit.cover,
+      placeholderBuilder: (_) => _fallbackContent(),
+      errorBuilder: (_) => _fallbackContent(),
+    );
   }
 
   Widget _fallbackContent() {

@@ -6,6 +6,7 @@ import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:smartcard_flutter/core/services/dio_client.dart';
 import 'package:smartcard_flutter/core/services/api_config.dart';
+import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/features/profile_screen/data/models/user_model.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
 import 'package:smartcard_flutter/core/utils/international_phone_helper.dart';
@@ -277,7 +278,14 @@ class UserRepository {
         queryParameters: queryParams,
       );
       if (response.statusCode == 200 || response.statusCode == 201) {
-        return response.data;
+        final data = response.data;
+        if (data is Map && data['success'] == false) {
+          final msg = (data['message'] ?? data['error'] ?? 'Failed to upload profile image').toString();
+          throw msg;
+        }
+        return data is Map<String, dynamic>
+            ? data
+            : (data is Map ? Map<String, dynamic>.from(data) : {'success': true});
       }
       return null;
     } on DioException catch (e) {
@@ -336,8 +344,15 @@ class UserRepository {
             queryParameters: queryParams,
           );
           if (response.statusCode == 200 || response.statusCode == 201) {
+            final data = response.data;
+            if (data is Map && data['success'] == false) {
+              final msg = (data['message'] ?? data['error'] ?? 'Failed to upload company logo').toString();
+              throw msg;
+            }
             debugPrint('✅ Company logo uploaded successfully with field: "$fieldName"');
-            return response.data;
+            return data is Map<String, dynamic>
+                ? data
+                : (data is Map ? Map<String, dynamic>.from(data) : {'success': true});
           }
         } on DioException catch (e) {
           final msg = e.response?.data?.toString() ?? e.message ?? '';
@@ -829,6 +844,10 @@ class UserRepository {
       );
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = response.data;
+        if (data is Map && data['success'] == false) {
+          final msg = (data['message'] ?? data['error'] ?? 'Failed to upload gallery images').toString();
+          throw msg;
+        }
         if (data is Map<String, dynamic>) return data;
         if (data is Map) return Map<String, dynamic>.from(data);
         return {'data': data};
@@ -908,14 +927,15 @@ class UserRepository {
     int? workProfileId,
   }) async {
     try {
+      final cleanFilename = UploadUrlResolver.stripCacheBuster(filename);
       final queryParams = <String, dynamic>{
-        'filename': filename,
+        'filename': cleanFilename,
       };
       if (workProfileId != null && workProfileId > 0) {
         queryParams['work_profile_id'] = workProfileId.toString();
       }
 
-      final payload = <String, dynamic>{'filename': filename};
+      final payload = <String, dynamic>{'filename': cleanFilename};
       if (workProfileId != null && workProfileId > 0) {
         payload['work_profile_id'] = workProfileId;
       }
@@ -1000,7 +1020,14 @@ class UserRepository {
         queryParameters: queryParams,
       );
       if (response.statusCode == 200 || response.statusCode == 201) {
-        return response.data;
+        final data = response.data;
+        if (data is Map && data['success'] == false) {
+          final msg = (data['message'] ?? data['error'] ?? 'Failed to update video links').toString();
+          throw msg;
+        }
+        return data is Map<String, dynamic>
+            ? data
+            : (data is Map ? Map<String, dynamic>.from(data) : {'success': true});
       }
       return null;
     } on DioException catch (e) {

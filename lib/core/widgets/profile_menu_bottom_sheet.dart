@@ -2,9 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:flutter/material.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:smartcard_flutter/core/widgets/smart_media_image.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
-import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/features/login_screen/presentation/view/login_screen.dart';
 import 'package:smartcard_flutter/features/profile_screen/presentation/view/profile_screen.dart';
 import 'package:smartcard_flutter/features/subscription_screen/presentation/view/subscription_screen.dart';
@@ -169,29 +168,19 @@ class _ProfileMenuBottomSheetState extends ConsumerState<ProfileMenuBottomSheet>
     final profileViewModel = ref.watch(profileViewModelProvider);
     final authViewModel = ref.watch(authViewModelProvider);
     final cardViewModel = ref.watch(cardViewModelProvider);
+    final avatarSync = ref.watch(avatarSyncProvider);
     final subscriptionViewModel = ref.watch(subscriptionViewModelProvider);
 
     final user = profileViewModel.user ?? authViewModel.currentUser;
     final isPremium = subscriptionViewModel.isPremium;
 
-    // Resolve profile avatar image
-    String? cardImage;
-    final primaryCard = cardViewModel.primaryCard;
-    if (primaryCard?.profileImageName != null && primaryCard!.profileImageName!.trim().isNotEmpty) {
-      cardImage = primaryCard.profileImageName!.trim();
-    } else {
-      for (final card in cardViewModel.cards) {
-        if (card.profileImageName != null && card.profileImageName!.trim().isNotEmpty) {
-          cardImage = card.profileImageName!.trim();
-          break;
-        }
-      }
-    }
-    if (cardImage == null || cardImage.isEmpty) {
-      if (user?.profileImage != null && user!.profileImage!.trim().isNotEmpty) {
-        cardImage = user.profileImage!.trim();
-      }
-    }
+    final resolvedAvatar = AvatarSyncNotifier.resolveUserAvatar(
+      syncState: avatarSync,
+      user: user,
+      primaryCard: cardViewModel.primaryCard,
+      currentCard: cardViewModel.currentCard,
+      cards: cardViewModel.cards,
+    );
 
     final displayName = (user?.displayName.isNotEmpty == true) ? user!.displayName : 'User';
     final phoneOrEmail = (user?.phone?.isNotEmpty == true ? user!.phone! : null) ??
@@ -214,7 +203,7 @@ class _ProfileMenuBottomSheetState extends ConsumerState<ProfileMenuBottomSheet>
                 userId: user?.id,
                 displayName: displayName,
                 phoneOrEmail: phoneOrEmail,
-                cardImage: cardImage,
+                resolvedAvatar: resolvedAvatar,
                 isPremium: isPremium,
                 userInitials: displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U',
                 onProfileTap: () => _openProfileScreen(context),
@@ -447,7 +436,7 @@ class _ProfileMenuBottomSheetState extends ConsumerState<ProfileMenuBottomSheet>
     required String? userId,
     required String displayName,
     required String phoneOrEmail,
-    required String? cardImage,
+    required ResolvedAvatarData resolvedAvatar,
     required bool isPremium,
     required String userInitials,
     required VoidCallback onProfileTap,
@@ -522,12 +511,14 @@ class _ProfileMenuBottomSheetState extends ConsumerState<ProfileMenuBottomSheet>
                         child: Hero(
                           tag: 'profile_bottom_sheet_avatar_${userId ?? 'current'}',
                           child: ClipOval(
-                            child: (cardImage != null && cardImage.isNotEmpty)
-                                ? CachedNetworkImage(
-                                    imageUrl: UploadUrlResolver.resolve(cardImage, type: 'profile'),
+                            child: resolvedAvatar.hasVisual
+                                ? SmartMediaImage(
+                                    imageUrl: resolvedAvatar.imageUrl,
+                                    localFilePath: resolvedAvatar.localFilePath,
+                                    mediaType: 'profile',
+                                    imageVersion: resolvedAvatar.version,
                                     fit: BoxFit.cover,
-                                    filterQuality: FilterQuality.high,
-                                    placeholder: (ctx, url) => Container(
+                                    placeholderBuilder: (_) => Container(
                                       color: Colors.white,
                                       child: const Center(
                                         child: SizedBox(
@@ -540,7 +531,7 @@ class _ProfileMenuBottomSheetState extends ConsumerState<ProfileMenuBottomSheet>
                                         ),
                                       ),
                                     ),
-                                    errorWidget: (_, _, _) => Container(
+                                    errorBuilder: (_) => Container(
                                       color: Colors.white,
                                       alignment: Alignment.center,
                                       child: Text(

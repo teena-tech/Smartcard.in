@@ -22,6 +22,7 @@ import '../../features/smart_scanner_screen/data/repositories/scanner_repository
 
 // Re-exports
 export 'app_loading_notifier.dart';
+export 'avatar_sync_notifier.dart';
 export 'workspace_notifier.dart';
 export 'sync_notifier.dart';
 

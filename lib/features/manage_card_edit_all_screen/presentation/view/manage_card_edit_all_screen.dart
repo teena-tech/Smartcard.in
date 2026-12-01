@@ -9,7 +9,6 @@ import 'package:smartcard_flutter/core/widgets/delete_confirm_dialog.dart';
 import 'package:smartcard_flutter/features/manage_card_edit_all_screen/presentation/view/widgets/rich_text_editor_widget.dart';
 
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
-import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
 import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view/widgets/manage_cards_video_widget.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/view/home_screen.dart';
@@ -1538,17 +1537,24 @@ class _ImageConfirmSheetState extends ConsumerState<_ImageConfirmSheet> with Sin
     final cardVm = ref.read(cardViewModelProvider.notifier);
 
     try {
-      if (widget.isProfile) {
-        await cardVm.handleUploadProfileImage(widget.imagePath, null);
-      } else {
-        await cardVm.handleUploadCompanyLogo(widget.imagePath, null);
-      }
+      final bool ok = widget.isProfile
+          ? await cardVm.handleUploadProfileImage(widget.imagePath, null)
+          : await cardVm.handleUploadCompanyLogo(widget.imagePath, null);
 
-      // Bust image url cache immediately
-      UploadUrlResolver.bustCache();
-
-      if (mounted) {
+      if (!mounted) return;
+      if (ok) {
         Navigator.pop(context, true);
+      } else {
+        setState(() {
+          _isUploading = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+            cardVm.errorMessage ?? 'Upload failed. Please try again.',
+            style: AppFonts.poppins(color: Colors.white),
+          ),
+          backgroundColor: Colors.red.shade600,
+        ));
       }
     } catch (e) {
       if (mounted) {

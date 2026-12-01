@@ -11,22 +11,100 @@ class UploadUrlResolver {
     'agent-processes',
   };
 
-  static String _cacheBuster = DateTime.now().millisecondsSinceEpoch.toString();
-  static String get cacheBuster => _cacheBuster;
+  static int _cacheVersion = DateTime.now().millisecondsSinceEpoch;
+  static String get cacheBuster => _cacheVersion.toString();
+  static int get cacheVersion => _cacheVersion;
 
   static void bustCache() {
-    _cacheBuster = DateTime.now().millisecondsSinceEpoch.toString();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _cacheVersion = now > _cacheVersion ? now : _cacheVersion + 1;
+  }
+
+  /// Returns true only for actual device-local filesystem / content URIs,
+  /// never for server-relative paths like `/shared-uploads/...` or `/uploads/...`.
+  static bool isLocalFilePath(String? value) {
+    final trimmed = (value ?? '').trim();
+    if (trimmed.isEmpty) return false;
+    if (trimmed.startsWith('file://') || trimmed.startsWith('content://')) {
+      return true;
+    }
+    if (RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(trimmed)) {
+      return true;
+    }
+    if (!trimmed.startsWith('/')) return false;
+    final withoutLeading = trimmed.replaceFirst(RegExp(r'^/+'), '').toLowerCase();
+    final firstSegment = withoutLeading.split('/').first;
+    if (firstSegment == _sharedUploadsDir ||
+        firstSegment == 'uploads' ||
+        _sharedTopLevelDirs.contains(firstSegment)) {
+      return false;
+    }
+    return true;
+  }
+
+  static String resolveVersioned(
+    String? value, {
+    required String type,
+    String? fallback = '',
+    int? version,
+  }) {
+    return resolve(
+      value,
+      type: type,
+      fallback: fallback,
+      versioned: true,
+      version: version,
+    );
+  }
+
+  static String appendCacheBuster(String url, {int? version}) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty ||
+        trimmed.startsWith('data:') ||
+        isLocalFilePath(trimmed)) {
+      return trimmed;
+    }
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return trimmed;
+    }
+    final qp = Map<String, String>.from(uri.queryParameters);
+    qp['v'] = (version ?? _cacheVersion).toString();
+    return uri.replace(queryParameters: qp).toString();
+  }
+
+  static String stripCacheBuster(String url) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty || trimmed.startsWith('data:') || !trimmed.contains('v=')) {
+      return trimmed;
+    }
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null || !uri.queryParameters.containsKey('v')) {
+      return trimmed;
+    }
+    final qp = Map<String, String>.from(uri.queryParameters)..remove('v');
+    return Uri(
+      scheme: uri.hasScheme ? uri.scheme : null,
+      userInfo: uri.userInfo.isNotEmpty ? uri.userInfo : null,
+      host: uri.hasAuthority ? uri.host : null,
+      port: uri.hasPort ? uri.port : null,
+      path: uri.path,
+      queryParameters: qp.isEmpty ? null : qp,
+      fragment: uri.hasFragment ? uri.fragment : null,
+    ).toString();
   }
 
   static String resolve(
     String? value, {
     required String type,
     String? fallback = '',
+    bool versioned = false,
+    int? version,
   }) {
     final raw = (value ?? '').trim();
     if (raw.isEmpty || raw.toLowerCase() == 'null' || raw.toLowerCase() == 'undefined') return fallback ?? '';
     if (raw.startsWith('data:')) return raw;
-    if (raw.startsWith('/') || raw.startsWith('file://')) return raw;
+    if (isLocalFilePath(raw)) return raw;
 
     String resolved;
     final absolute = Uri.tryParse(raw);
@@ -48,7 +126,8 @@ class UploadUrlResolver {
         resolved = raw;
       }
     } else {
-      final normalized = _normalizePath(raw);
+      final cleanRaw = raw.split('?').first;
+      final normalized = _normalizePath(cleanRaw);
       if (normalized.isEmpty) {
         resolved = fallback ?? '';
       } else if (_isSharedUploadsPath(normalized)) {
@@ -80,6 +159,9 @@ class UploadUrlResolver {
       }
     }
 
+    if (versioned) {
+      return appendCacheBuster(resolved, version: version);
+    }
     return resolved;
   }
 

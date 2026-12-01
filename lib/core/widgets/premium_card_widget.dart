@@ -3,6 +3,7 @@ import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
+import 'package:smartcard_flutter/core/widgets/smart_media_image.dart';
 import 'package:smartcard_flutter/features/contact_detail_screen/presentation/view/contact_detail_screen.dart';
 
 
@@ -396,11 +397,13 @@ class SmartCardAvatarImage extends StatelessWidget {
           maxHeight: logoSize,
           maxWidth: MediaQuery.of(context).size.width * 0.70,
         ),
-        child: Image.network(
-          fullImageSrc,
+        child: SmartMediaImage(
+          imageUrl: companyLogoUrl,
+          mediaType: 'logo',
+          imageVersion: UploadUrlResolver.cacheVersion,
           height: logoSize,
           fit: BoxFit.fitHeight,
-          errorBuilder: (context, error, stackTrace) => Icon(
+          errorBuilder: (_) => Icon(
             Icons.business_rounded,
             color: customTextColor,
             size: logoSize * 0.9,

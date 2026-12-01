@@ -212,6 +212,38 @@ class CardModel {
       templateKey: templateKey ?? this.templateKey,
     );
   }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'user_id': userId,
+      'card_id': cardId,
+      'work_profile_id': workProfileId,
+      'account_user_id': accountUserId,
+      'card_no': cardNo,
+      'name': name,
+      'company_name': companyName,
+      'phone': phone,
+      'email': email,
+      'qr_code': qrCode,
+      'is_primary': isPrimary,
+      'tab_label': tabLabel,
+      'caption_name': captionName,
+      'is_temporary': isTemporary,
+      'company_logo': companyLogo,
+      'designation': designation,
+      'background_image': backgroundImage,
+      'bg_color': backgroundColor,
+      'text_color': textColor,
+      'bg_image_color': bgImageColor,
+      'opacity': opacity,
+      'profile_image': profileImageName,
+      'is_suspended': isSuspended,
+      'is_organization': isOrganization,
+      'profile_url': profileUrl,
+      'template_id': templateId,
+      'template_key': templateKey,
+    };
+  }
 }
 
 class CardProfileDetails {
@@ -389,6 +421,17 @@ class CardProfileDetails {
     final resolvedCompanyCityId = work['city_id']?.toString() ?? work['company_city_id']?.toString() ?? '';
     final resolvedCompanyStateId = work['state_id']?.toString() ?? work['company_state_id']?.toString() ?? '';
 
+    String pickNonEmpty(List<dynamic> candidates) {
+      for (final c in candidates) {
+        if (c == null) continue;
+        final s = c.toString().trim();
+        if (s.isNotEmpty && s.toLowerCase() != 'null' && s.toLowerCase() != 'undefined') {
+          return s;
+        }
+      }
+      return '';
+    }
+
     return CardProfileDetails(
       firstName: user['first_name']?.toString() ?? '',
       lastName: user['last_name']?.toString() ?? '',
@@ -437,8 +480,16 @@ class CardProfileDetails {
             .toList();
       }(),
       existingPhotos: const [], // Loaded later or defaulted
-      profileImageName: work['profile_image']?.toString() ?? user['image']?.toString() ?? '',
-      companyLogoName: work['logo']?.toString() ?? '',
+      profileImageName: pickNonEmpty([
+        work['profile_image'],
+        work['image'],
+        user['profile_image'],
+        user['image'],
+      ]),
+      companyLogoName: pickNonEmpty([
+        work['logo'],
+        work['company_logo'],
+      ]),
       qrLink: work['qr_code']?.toString() ?? user['qr_code']?.toString() ?? '',
       isSuspended: work['is_suspended'] == 1 || work['is_suspended'] == true || work['is_suspended'] == '1',
     );

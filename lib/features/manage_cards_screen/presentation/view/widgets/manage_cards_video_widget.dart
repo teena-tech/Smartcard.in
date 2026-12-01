@@ -1781,13 +1781,18 @@ class _AddEditVideoDialogState extends State<AddEditVideoDialog> {
     setState(() => _isSaving = false);
 
     if (success) {
+      final localWarning = widget.viewModel.errorMessage;
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            isEditing ? 'Video updated successfully' : 'Video added to collection',
+            localWarning != null && localWarning.isNotEmpty
+                ? localWarning
+                : (isEditing ? 'Video updated successfully' : 'Video added to collection'),
           ),
-          backgroundColor: const Color(0xFF10B981),
+          backgroundColor: localWarning != null && localWarning.isNotEmpty
+              ? const Color(0xFFD97706)
+              : const Color(0xFF10B981),
           behavior: SnackBarBehavior.floating,
         ),
       );

@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
+import 'package:smartcard_flutter/core/database/local_data_source/profile_local_data_source.dart';
 import 'package:smartcard_flutter/core/di/app_loading_notifier.dart';
+import 'package:smartcard_flutter/core/di/avatar_sync_notifier.dart';
 import 'package:smartcard_flutter/core/services/otp_autofill_service.dart';
 import 'package:smartcard_flutter/core/services/firebase_contact_sync_service.dart';
 import 'package:smartcard_flutter/core/utils/international_phone_helper.dart';
@@ -120,15 +123,52 @@ class AuthViewModel extends Notifier<AuthUiState> {
     try {
       final userId = await _authRepository.getStoredUserId();
       if (userId != null) {
-        final cachedUser = await _authRepository.getCachedUser();
+        try {
+          await ref.read(avatarSyncProvider.notifier).hydrateForUser(userId);
+        } catch (_) {}
+
+        final cachedUser = await _authRepository.getCachedUser() ??
+            await ProfileLocalDataSource().getUser(userId);
         if (cachedUser != null && cachedUser.id != null) {
           state = state.copyWith(currentUser: cachedUser);
           _setState(AuthStatus.authenticated);
+          try {
+            unawaited(
+              ref
+                  .read(avatarSyncProvider.notifier)
+                  .syncFromServer(cachedUser.profileImage, userId: userId),
+            );
+          } catch (_) {}
 
           _userRepository.getUserProfile(userId).then((user) async {
             if (user != null) {
-              state = state.copyWith(currentUser: user);
-              await _authRepository.saveCachedUser(user);
+              var mergedUser = user;
+              bool cleared = false;
+              bool pendingSync = false;
+              try {
+                final syncState = ref.read(avatarSyncProvider);
+                cleared = syncState.profileCleared;
+                pendingSync = syncState.hasPendingProfileSync;
+              } catch (_) {}
+
+              if (cleared) {
+                mergedUser = user.copyWith(profileImage: '');
+              } else if ((user.profileImage ?? '').trim().isEmpty &&
+                  (cachedUser.profileImage ?? '').trim().isNotEmpty &&
+                  pendingSync) {
+                mergedUser = user.copyWith(profileImage: cachedUser.profileImage);
+              }
+
+              state = state.copyWith(currentUser: mergedUser);
+              await _authRepository.saveCachedUser(mergedUser);
+              await ProfileLocalDataSource().saveUser(mergedUser);
+              if (!cleared) {
+                try {
+                  await ref
+                      .read(avatarSyncProvider.notifier)
+                      .syncFromServer(mergedUser.profileImage, userId: userId);
+                } catch (_) {}
+              }
             }
           }).catchError((e) async {
             if (e is DioException && (e.response?.statusCode == 401 || e.response?.statusCode == 403)) {
@@ -145,6 +185,12 @@ class AuthViewModel extends Notifier<AuthUiState> {
           if (user != null) {
             state = state.copyWith(currentUser: user);
             await _authRepository.saveCachedUser(user);
+            await ProfileLocalDataSource().saveUser(user);
+            try {
+              await ref
+                  .read(avatarSyncProvider.notifier)
+                  .syncFromServer(user.profileImage, userId: userId);
+            } catch (_) {}
             _setState(AuthStatus.authenticated);
           } else {
             await _authRepository.clearTokens();
@@ -271,6 +317,13 @@ class AuthViewModel extends Notifier<AuthUiState> {
         successMessage: 'Welcome back!',
         clearError: true,
       );
+      unawaited(ProfileLocalDataSource().saveUser(user));
+      try {
+        final uid = user.id.toString();
+        unawaited(ref.read(avatarSyncProvider.notifier).hydrateForUser(uid).then((_) {
+          return ref.read(avatarSyncProvider.notifier).syncFromServer(user.profileImage, userId: uid);
+        }));
+      } catch (_) {}
       return true;
     } catch (e) {
       String errorMsg = e.toString()
@@ -447,6 +500,9 @@ class AuthViewModel extends Notifier<AuthUiState> {
       try {
         await OtpAutofillService().stopListening();
       } catch (_) {}
+      try {
+        ref.read(avatarSyncProvider.notifier).resetSession();
+      } catch (_) {}
       state = state.copyWith(clearUser: true, status: AuthStatus.unauthenticated);
       AppLoadingService.instance.endTask();
     }
@@ -465,6 +521,9 @@ class AuthViewModel extends Notifier<AuthUiState> {
       final success = await _userRepository.deleteUserAccount(userId);
       if (success) {
         await _authRepository.clearTokens();
+        try {
+          ref.read(avatarSyncProvider.notifier).resetSession();
+        } catch (_) {}
         state = state.copyWith(clearUser: true, status: AuthStatus.unauthenticated);
         return true;
       } else {
@@ -481,6 +540,10 @@ class AuthViewModel extends Notifier<AuthUiState> {
 
   void updateUser(UserModel newUser) {
     state = state.copyWith(currentUser: newUser);
+    unawaited(_authRepository.saveCachedUser(newUser));
+    if (newUser.id != null && newUser.id!.isNotEmpty) {
+      unawaited(ProfileLocalDataSource().saveUser(newUser));
+    }
   }
 }
 

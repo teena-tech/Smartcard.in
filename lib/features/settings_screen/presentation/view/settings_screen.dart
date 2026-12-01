@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
-import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
+import 'package:smartcard_flutter/core/di/avatar_sync_notifier.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';
 import 'package:smartcard_flutter/core/widgets/circular_profile_avatar.dart';
 import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
 import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
 import 'package:smartcard_flutter/features/profile_screen/presentation/viewmodel/profile_viewmodel.dart';
+import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
 import 'package:smartcard_flutter/features/subscription_screen/presentation/view/subscription_screen.dart';
 import 'package:smartcard_flutter/features/subscription_screen/presentation/viewmodel/subscription_viewmodel.dart';
 
@@ -44,6 +45,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final profileState = ref.watch(profileViewModelProvider);
     final subState = ref.watch(subscriptionViewModelProvider);
     final authState = ref.watch(authViewModelProvider);
+    final cardState = ref.watch(cardViewModelProvider);
+    final avatarSync = ref.watch(avatarSyncProvider);
 
     final user = profileState.user ?? authState.currentUser;
     final isPremium = subState.subscription?.isActive == true ||
@@ -53,7 +56,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ? user!.displayName
         : '${user?.firstName ?? ''} ${user?.lastName ?? ''}'.trim();
     final effectiveName = displayName.isNotEmpty ? displayName : 'User';
-    final profileImage = user?.profileImage;
+    final resolvedAvatar = AvatarSyncNotifier.resolveUserAvatar(
+      syncState: avatarSync,
+      user: user,
+      primaryCard: cardState.primaryCard,
+      currentCard: cardState.currentCard,
+      cards: cardState.cards,
+    );
 
     final primaryRed = AppColors.primaryRed;
     final cardBg = isDark ? const Color(0xFF1E233A) : Colors.white;
@@ -112,9 +121,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         child: CircularProfileAvatar(
                           radius: 34,
                           size: 68,
-                          imageUrl: profileImage != null && profileImage.isNotEmpty
-                              ? UploadUrlResolver.resolve(profileImage, type: 'profile')
-                              : null,
+                          imageUrl: resolvedAvatar.imageUrl,
+                          imagePath: resolvedAvatar.localFilePath,
+                          imageVersion: resolvedAvatar.version,
                           fallbackText: effectiveName.isNotEmpty ? effectiveName[0].toUpperCase() : 'U',
                           backgroundColor: primaryRed,
                           foregroundColor: Colors.white,

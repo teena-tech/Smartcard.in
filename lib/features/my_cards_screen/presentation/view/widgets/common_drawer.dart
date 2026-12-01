@@ -6,7 +6,6 @@ import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/view/home_screen.dart';
 import 'package:smartcard_flutter/features/login_screen/presentation/view/login_screen.dart';
 import 'package:smartcard_flutter/core/widgets/circular_profile_avatar.dart';
-import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/core/services/dio_client.dart';
 
 class CommonDrawer extends ConsumerWidget {
@@ -62,32 +61,14 @@ class CommonDrawer extends ConsumerWidget {
     }
 
     final user = profileViewModel.user ?? authViewModel.currentUser;
-
-    // Mandatory Primary Card Profile Image Waterfall Resolution:
-    // 1. Primary Card Profile Image
-    // 2. Active/Selected Card Profile Image
-    // 3. First Available Card Profile Image
-    // 4. User Account Profile Image
-    String? imagePath;
-    final primaryCard = cardViewModel.primaryCard;
-    if (primaryCard?.profileImageName != null && primaryCard!.profileImageName!.trim().isNotEmpty) {
-      imagePath = primaryCard.profileImageName!.trim();
-    } else if (cardViewModel.currentCard?.profileImageName != null && cardViewModel.currentCard!.profileImageName!.trim().isNotEmpty) {
-      imagePath = cardViewModel.currentCard!.profileImageName!.trim();
-    } else {
-      for (final card in cardViewModel.cards) {
-        if (card.profileImageName != null && card.profileImageName!.trim().isNotEmpty) {
-          imagePath = card.profileImageName!.trim();
-          break;
-        }
-      }
-    }
-
-    if (imagePath == null || imagePath.isEmpty) {
-      if (user?.profileImage != null && user!.profileImage!.trim().isNotEmpty) {
-        imagePath = user.profileImage!.trim();
-      }
-    }
+    final avatarSync = ref.watch(avatarSyncProvider);
+    final resolvedAvatar = AvatarSyncNotifier.resolveUserAvatar(
+      syncState: avatarSync,
+      user: user,
+      primaryCard: cardViewModel.primaryCard,
+      currentCard: cardViewModel.currentCard,
+      cards: cardViewModel.cards,
+    );
 
     return Drawer(
       backgroundColor: colors.backgroundStart,
@@ -149,9 +130,9 @@ class CommonDrawer extends ConsumerWidget {
                   CircularProfileAvatar(
                     radius: 32,
                     size: 64,
-                    imageUrl: imagePath != null && imagePath.isNotEmpty
-                        ? UploadUrlResolver.resolve(imagePath, type: 'profile')
-                        : null,
+                    imageUrl: resolvedAvatar.imageUrl,
+                    imagePath: resolvedAvatar.localFilePath,
+                    imageVersion: resolvedAvatar.version,
                     fallbackText: (user?.displayName.isNotEmpty == true)
                         ? user!.displayName[0].toUpperCase()
                         : 'U',

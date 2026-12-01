@@ -8,6 +8,7 @@ import 'package:smartcard_flutter/core/utils/international_phone_helper.dart';
 import 'package:smartcard_flutter/features/profile_screen/presentation/view/widgets/country_code_dropdown_dialog.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
+import 'package:smartcard_flutter/core/widgets/smart_media_image.dart';
 import 'package:smartcard_flutter/core/widgets/whatsapp_logo_icon.dart';
 import 'package:smartcard_flutter/features/manage_card_edit_all_screen/presentation/view/widgets/rich_text_editor_widget.dart';
 import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view/widgets/manage_cards_video_widget.dart';
@@ -831,16 +832,22 @@ class _SectionEditSheetState extends ConsumerState<SectionEditSheet> {
                 itemCount: existingPhotos.length,
                 itemBuilder: (context, idx) {
                   final photo = existingPhotos[idx];
-                  final url = widget.resolveImgUrlCallback(photo, 'gallery', viewModel.userId);
                   return Stack(
                     children: [
                       Positioned.fill(
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(8),
-                          child: Image.network(
-                            url,
+                          child: SmartMediaImage(
+                            imageUrl: photo,
+                            mediaType: 'gallery',
+                            imageVersion: ref.watch(
+                              avatarSyncProvider.select((s) => s.profileImageVersion),
+                            ),
                             fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => Container(color: Colors.grey.shade100, child: const Icon(Icons.broken_image, color: Colors.grey)),
+                            errorBuilder: (_) => Container(
+                              color: Colors.grey.shade100,
+                              child: const Icon(Icons.broken_image, color: Colors.grey),
+                            ),
                           ),
                         ),
                       ),

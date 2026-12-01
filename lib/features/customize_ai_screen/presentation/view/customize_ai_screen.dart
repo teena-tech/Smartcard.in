@@ -11,6 +11,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/core/widgets/profile_menu_bottom_sheet.dart';
+import 'package:smartcard_flutter/core/widgets/smart_media_image.dart';
 import 'package:smartcard_flutter/features/customize_menu_screen/presentation/view/widgets/customize_flow_widgets.dart';
 import 'package:smartcard_flutter/core/widgets/global_bottom_nav.dart';
 import 'package:smartcard_flutter/core/utils/customize_utils.dart';
@@ -337,23 +338,13 @@ class _CustomizeAiScreenState extends ConsumerState<CustomizeAiScreen> {
   }
 
   String get _previewCompanyLogo {
-    final details = ref.read(cardViewModelProvider.notifier).selectedCardDetails;
-    final logoName = details?.companyLogoName.trim() ?? '';
-    return UploadUrlResolver.resolve(
-      logoName,
-      type: 'logo',
-      fallback: '',
-    );
+    final details = ref.watch(cardViewModelProvider).selectedCardDetails;
+    return details?.companyLogoName.trim() ?? '';
   }
 
   String get _previewProfileImage {
-    final details = ref.read(cardViewModelProvider.notifier).selectedCardDetails;
-    final imageName = details?.profileImageName.trim() ?? '';
-    return UploadUrlResolver.resolve(
-      imageName,
-      type: 'profile',
-      fallback: '',
-    );
+    final details = ref.watch(cardViewModelProvider).selectedCardDetails;
+    return details?.profileImageName.trim() ?? '';
   }
 
   Widget _buildSummaryCard(String title, List<Widget> children, Color textColor) {
@@ -1580,24 +1571,34 @@ class _CustomizeAiScreenState extends ConsumerState<CustomizeAiScreen> {
                                                 ),
                                                 padding: const EdgeInsets.all(3),
                                                 child: ClipOval(
-                                                  child: _previewProfileImage.isNotEmpty
-                                                      ? Image.network(
-                                                          _previewProfileImage,
-                                                          fit: BoxFit.cover,
-                                                        )
-                                                      : Container(
-                                                          color: Colors.grey[200],
-                                                          child: Center(
-                                                            child: Text(
-                                                              _previewInitials,
-                                                              style: AppFonts.poppins(
-                                                                fontSize: 28,
-                                                                fontWeight: FontWeight.bold,
-                                                                color: Colors.grey[600],
-                                                              ),
-                                                            ),
+                                                  child: () {
+                                                    final avatarSync = ref.watch(avatarSyncProvider);
+                                                    final hasLocal = avatarSync.localProfilePath != null &&
+                                                        avatarSync.localProfilePath!.isNotEmpty;
+                                                    if (!avatarSync.profileCleared &&
+                                                        (hasLocal || _previewProfileImage.isNotEmpty)) {
+                                                      return SmartMediaImage(
+                                                        imageUrl: _previewProfileImage,
+                                                        localFilePath: avatarSync.localProfilePath,
+                                                        mediaType: 'profile',
+                                                        imageVersion: avatarSync.profileImageVersion,
+                                                        fit: BoxFit.cover,
+                                                      );
+                                                    }
+                                                    return Container(
+                                                      color: Colors.grey[200],
+                                                      child: Center(
+                                                        child: Text(
+                                                          _previewInitials,
+                                                          style: AppFonts.poppins(
+                                                            fontSize: 28,
+                                                            fontWeight: FontWeight.bold,
+                                                            color: Colors.grey[600],
                                                           ),
                                                         ),
+                                                      ),
+                                                    );
+                                                  }(),
                                                 ),
                                               ),
                                             ),
@@ -1644,7 +1645,17 @@ class _CustomizeAiScreenState extends ConsumerState<CustomizeAiScreen> {
                                         Container(
                                           constraints: const BoxConstraints(maxHeight: 100),
                                           margin: const EdgeInsets.symmetric(horizontal: 16),
-                                          child: Image.network(_previewCompanyLogo, fit: BoxFit.contain),
+                                          child: SmartMediaImage(
+                                            imageUrl: _previewCompanyLogo,
+                                            localFilePath: ref.watch(avatarSyncProvider).localLogoPathsByCard[
+                                              ref.watch(cardViewModelProvider).currentCard?.workProfileId ?? 0
+                                            ],
+                                            mediaType: 'logo',
+                                            imageVersion: ref.watch(avatarSyncProvider).logoVersionsByCard[
+                                              ref.watch(cardViewModelProvider).currentCard?.workProfileId ?? 0
+                                            ] ?? ref.watch(avatarSyncProvider).profileImageVersion,
+                                            fit: BoxFit.contain,
+                                          ),
                                         ),
                                         if (details != null && details.companyName.trim().isNotEmpty) ...[
                                           const SizedBox(height: 8),

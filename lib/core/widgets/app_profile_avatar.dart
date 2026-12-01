@@ -241,16 +241,17 @@ class AppProfileAvatar extends StatelessWidget {
     }
 
     if (url.startsWith('http://') || url.startsWith('https://')) {
+      final versionedUrl = UploadUrlResolver.appendCacheBuster(url);
       return CachedNetworkImage(
-        key: ValueKey('net_img_${id}_${url.split('?').first}'),
-        imageUrl: url,
-        cacheKey: '${cacheKeyString}_${url.split('?').first}',
+        key: ValueKey('net_img_${id}_$versionedUrl'),
+        imageUrl: versionedUrl,
+        cacheKey: '${cacheKeyString}_$versionedUrl',
         width: renderSize,
         fit: fit,
         filterQuality: FilterQuality.high,
         fadeInDuration: Duration.zero,
         fadeOutDuration: Duration.zero,
-        useOldImageOnUrlChange: true,
+        useOldImageOnUrlChange: false,
         placeholder: (_, _) => _buildInitialFallback(initial, renderSize, gradientColors),
         errorWidget: (_, _, _) => _buildInitialFallback(initial, renderSize, gradientColors),
       );

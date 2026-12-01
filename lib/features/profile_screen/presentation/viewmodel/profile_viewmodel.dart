@@ -1,12 +1,21 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:smartcard_flutter/core/database/local_data_source/profile_local_data_source.dart';
 import 'package:smartcard_flutter/core/di/app_loading_notifier.dart';
+import 'package:smartcard_flutter/core/di/avatar_sync_notifier.dart';
 import 'package:smartcard_flutter/core/utils/international_phone_helper.dart';
+import 'package:smartcard_flutter/core/utils/local_media_store.dart';
+import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
+import 'package:smartcard_flutter/features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';
+import 'package:smartcard_flutter/features/login_screen/data/repositories/auth_repository.dart';
+import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
 import 'package:smartcard_flutter/features/profile_screen/data/models/user_model.dart';
 import 'package:smartcard_flutter/features/profile_screen/data/repositories/user_repository.dart';
+import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
 
 enum ProfileStatus { initial, loading, loaded, error }
 
@@ -58,11 +67,13 @@ class ProfileUiState {
 }
 
 class ProfileViewModel extends Notifier<ProfileUiState> {
-  late final UserRepository _repository;
+  final UserRepository _repository;
+
+  ProfileViewModel([UserRepository? repository])
+      : _repository = repository ?? UserRepository();
 
   @override
   ProfileUiState build() {
-    _repository = UserRepository();
     return const ProfileUiState();
   }
 
@@ -97,6 +108,10 @@ class ProfileViewModel extends Notifier<ProfileUiState> {
 
   Future<void> loadProfile(String userId) async {
     _setState(ProfileStatus.loading);
+    try {
+      await ref.read(avatarSyncProvider.notifier).hydrateForUser(userId);
+    } catch (_) {}
+
     try {
       final userData = await _repository.getUserProfile(userId);
       if (userData != null) {
@@ -133,18 +148,51 @@ class ProfileViewModel extends Notifier<ProfileUiState> {
           await storage.write(key: 'stats_shared_cards', value: shareCount.toString());
         } catch (_) {}
 
+        var updatedUser = userData.copyWith(shareCount: shareCount);
+        bool isCleared = false;
+        try {
+          final sync = ref.read(avatarSyncProvider);
+          isCleared = sync.profileCleared;
+          if (isCleared) {
+            updatedUser = updatedUser.copyWith(profileImage: '');
+          } else {
+            unawaited(
+              ref
+                  .read(avatarSyncProvider.notifier)
+                  .syncFromServer(updatedUser.profileImage, userId: userId),
+            );
+          }
+        } catch (_) {}
+
+        await _persistUserLocally(updatedUser);
+        try {
+          ref.read(authViewModelProvider.notifier).updateUser(updatedUser);
+        } catch (_) {}
+
         state = state.copyWith(
-          user: userData.copyWith(shareCount: shareCount),
+          user: updatedUser,
           status: ProfileStatus.loaded,
         );
       } else {
+        final fallback = await ProfileLocalDataSource().getUser(userId) ??
+            await AuthRepository().getCachedUser();
         state = state.copyWith(
-          user: userData,
+          user: fallback ?? state.user,
           status: ProfileStatus.loaded,
         );
       }
     } catch (e) {
-      _setState(ProfileStatus.error, error: e.toString());
+      final fallback = await ProfileLocalDataSource().getUser(userId) ??
+          await AuthRepository().getCachedUser();
+      if (fallback != null && state.user == null) {
+        state = state.copyWith(
+          user: fallback,
+          status: ProfileStatus.loaded,
+          errorMessage: e.toString(),
+        );
+      } else {
+        _setState(ProfileStatus.error, error: e.toString());
+      }
     }
   }
 
@@ -230,15 +278,141 @@ class ProfileViewModel extends Notifier<ProfileUiState> {
     }
   }
 
-  Future<bool> uploadProfileImageSafe(String userId, String imagePath) async {
-    state = state.copyWith(isUploadingImage: true, clearError: true);
+  Future<void> _persistUserLocally(UserModel user) async {
+    if (user.id != null && user.id!.isNotEmpty) {
+      await ProfileLocalDataSource().saveUser(user);
+    }
+    await AuthRepository().saveCachedUser(user);
+  }
+
+  /// Applies a synchronized profile image update received from another screen
+  /// (e.g., ManageCards) without re-uploading.
+  void applySyncedProfileImage(String newImage, {int? version}) {
+    final clean = newImage.trim();
+    final updated = state.user?.copyWith(profileImage: clean);
+    if (updated != null) {
+      unawaited(_persistUserLocally(updated));
+    }
+    state = state.copyWith(
+      user: updated ?? state.user,
+      imageVersion: version ?? (state.imageVersion + 1),
+    );
+  }
+
+  static String? extractProfileImageFromResponse(Map<String, dynamic> response) {
+    final candidates = <dynamic>[
+      response['profile_image'],
+      response['image'],
+      response['filename'],
+      response['url'],
+      if (response['user'] is Map) ...[
+        (response['user'] as Map)['profile_image'],
+        (response['user'] as Map)['image'],
+      ],
+      if (response['data'] is Map) ...[
+        (response['data'] as Map)['profile_image'],
+        (response['data'] as Map)['image'],
+        (response['data'] as Map)['filename'],
+        (response['data'] as Map)['url'],
+        if ((response['data'] as Map)['user'] is Map) ...[
+          ((response['data'] as Map)['user'] as Map)['profile_image'],
+          ((response['data'] as Map)['user'] as Map)['image'],
+        ],
+      ],
+    ];
+    for (final c in candidates) {
+      final s = c?.toString().trim() ?? '';
+      if (s.isNotEmpty && s.toLowerCase() != 'null' && s.toLowerCase() != 'undefined') {
+        return s;
+      }
+    }
+    return null;
+  }
+
+  Future<bool> uploadProfileImageSafe(
+    String userId,
+    String imagePath, {
+    int? workProfileId,
+  }) async {
+    String durablePath = imagePath;
+    try {
+      durablePath = await ref.read(avatarSyncProvider.notifier).beginProfileUpload(
+            imagePath,
+            userId: userId,
+            previousUrls: [state.user?.profileImage],
+          );
+    } catch (_) {
+      durablePath = await LocalMediaStore.persistPickedMedia(
+        imagePath,
+        category: 'profile',
+      );
+      UploadUrlResolver.bustCache();
+    }
+
+    state = state.copyWith(
+      isUploadingImage: true,
+      imageVersion: state.imageVersion + 1,
+      clearError: true,
+    );
     AppLoadingService.instance.startTask();
 
     try {
-      final response = await _repository.uploadProfileImage(userId, imagePath, null);
-      if (response != null) {
-        await loadProfile(userId);
+      final response = await _repository.uploadProfileImage(
+        userId,
+        durablePath,
+        null,
+        workProfileId: workProfileId,
+      );
+      if (response != null && response['success'] != false) {
+        final extractedUrl = extractProfileImageFromResponse(response);
+        UserModel? freshUser;
+        try {
+          freshUser = await _repository.getUserProfile(userId);
+        } catch (_) {}
+
+        final resolvedUrl = (freshUser?.profileImage ?? '').trim().isNotEmpty
+            ? freshUser!.profileImage!.trim()
+            : (extractedUrl ?? state.user?.profileImage ?? durablePath);
+
+        final updatedUser = (freshUser ?? state.user)?.copyWith(
+          profileImage: resolvedUrl,
+        );
+
+        try {
+          await ref.read(avatarSyncProvider.notifier).completeProfileUpload(
+                userId: userId,
+                remoteUrl: resolvedUrl,
+                localPath: durablePath,
+              );
+        } catch (_) {
+          UploadUrlResolver.bustCache();
+        }
+
+        await LocalMediaStore.evictImageCaches(
+          [state.user?.profileImage, resolvedUrl],
+          type: 'profile',
+        );
+
+        if (updatedUser != null) {
+          await _persistUserLocally(updatedUser);
+          try {
+            ref.read(authViewModelProvider.notifier).updateUser(updatedUser);
+          } catch (_) {}
+        }
+        try {
+          ref
+              .read(cardViewModelProvider.notifier)
+              .applySyncedProfileImage(resolvedUrl);
+        } catch (_) {}
+        try {
+          ref
+              .read(dashboardViewModelProvider.notifier)
+              .setProfileImageUrl(resolvedUrl);
+        } catch (_) {}
+
         state = state.copyWith(
+          user: updatedUser ?? state.user,
+          status: ProfileStatus.loaded,
           imageVersion: state.imageVersion + 1,
           successMessage: 'Profile picture updated successfully.',
           isUploadingImage: false,
@@ -246,12 +420,23 @@ class ProfileViewModel extends Notifier<ProfileUiState> {
         );
         return true;
       }
+
+      try {
+        await ref
+            .read(avatarSyncProvider.notifier)
+            .failProfileUpload(userId: userId, revertLocal: true);
+      } catch (_) {}
       state = state.copyWith(
         errorMessage: 'Upload failed — server returned empty response.',
         isUploadingImage: false,
       );
       return false;
     } catch (e) {
+      try {
+        await ref
+            .read(avatarSyncProvider.notifier)
+            .failProfileUpload(userId: userId, revertLocal: true);
+      } catch (_) {}
       state = state.copyWith(
         errorMessage: 'Image upload failed: ${e.toString()}',
         isUploadingImage: false,
@@ -262,23 +447,40 @@ class ProfileViewModel extends Notifier<ProfileUiState> {
     }
   }
 
-  Future<bool> removeProfileImage(String userId) async {
+  Future<bool> removeProfileImage(String userId, {int? workProfileId}) async {
     state = state.copyWith(isUploadingImage: true);
     AppLoadingService.instance.startTask();
+    final oldImage = state.user?.profileImage;
     try {
+      await _repository.deleteProfileImage(userId, workProfileId: workProfileId);
+
       try {
-        await _repository.updateUserProfile(userId, {
-          'profile_image': '',
-          'image': '',
-        });
+        await ref.read(avatarSyncProvider.notifier).clearProfileImage(
+              userId: userId,
+              previousUrls: [oldImage],
+            );
+      } catch (_) {
+        UploadUrlResolver.bustCache();
+      }
+
+      final updatedUser = state.user?.copyWith(profileImage: '');
+      if (updatedUser != null) {
+        await _persistUserLocally(updatedUser);
+        try {
+          ref.read(authViewModelProvider.notifier).updateUser(updatedUser);
+        } catch (_) {}
+      }
+      try {
+        ref.read(cardViewModelProvider.notifier).clearProfileImage();
+      } catch (_) {}
+      try {
+        ref
+            .read(dashboardViewModelProvider.notifier)
+            .setProfileImageUrl('', clear: true);
       } catch (_) {}
 
-      if (state.user != null) {
-        state = state.copyWith(
-          user: state.user!.copyWith(profileImage: ''),
-        );
-      }
       state = state.copyWith(
+        user: updatedUser ?? state.user,
         imageVersion: state.imageVersion + 1,
         successMessage: 'Profile photo removed successfully.',
         isUploadingImage: false,
