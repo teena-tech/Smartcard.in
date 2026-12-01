@@ -548,5 +548,130 @@ void main() {
       container.dispose();
       await tempDir.delete(recursive: true);
     });
+
+    test('Primary vs Alternative card profile images remain strictly isolated', () async {
+      final tempDir = await Directory.systemTemp.createTemp('smartcard_alt_isolation_test');
+      final altPicked = File('${tempDir.path}/alt_avatar.jpg')
+        ..writeAsBytesSync([0xFF, 0xD8, 0xFF, 0xE0]);
+
+      final primaryCard = CardModel(
+        userId: 301,
+        cardId: 301,
+        workProfileId: 301,
+        accountUserId: 99,
+        cardNo: 1,
+        name: 'Primary User',
+        companyName: 'Main Co',
+        phone: '9995955999',
+        email: 'primary@example.com',
+        qrCode: 'https://thesmartcards.in?sc=301',
+        isPrimary: true,
+        tabLabel: 'Main Co',
+        captionName: 'Main Co',
+        profileImageName: 'primary_photo.jpg',
+      );
+      final emptyPrimaryCard = primaryCard.copyWith(profileImageName: '');
+      final altCardWithPhoto = CardModel(
+        userId: 404,
+        cardId: 404,
+        workProfileId: 404,
+        accountUserId: 99,
+        cardNo: 2,
+        name: 'Alt User',
+        companyName: 'Alt Co',
+        phone: '9995955888',
+        email: 'alt@example.com',
+        qrCode: 'https://thesmartcards.in?sc=404',
+        isPrimary: false,
+        tabLabel: 'Alt Co',
+        captionName: 'Alt Co',
+        profileImageName: 'alt_photo.jpg',
+      );
+      final emptyAltCard = altCardWithPhoto.copyWith(profileImageName: '');
+
+      // 1. Global app avatar (preferCurrentCard: false) must NEVER fall back to alternative card
+      final globalWhenPrimaryEmpty = AvatarSyncNotifier.resolveUserAvatar(
+        syncState: const AvatarSyncState(),
+        user: UserModel(id: '99', firstName: 'Primary', profileImage: ''),
+        primaryCard: emptyPrimaryCard,
+        currentCard: altCardWithPhoto,
+        cards: [emptyPrimaryCard, altCardWithPhoto],
+        preferCurrentCard: false,
+      );
+      expect(globalWhenPrimaryEmpty.imageUrl, isNull);
+      expect(globalWhenPrimaryEmpty.localFilePath, isNull);
+
+      // 2. Empty alternative card (preferCurrentCard: true) must NEVER show Primary Card photo
+      final altWhenEmpty = AvatarSyncNotifier.resolveUserAvatar(
+        syncState: const AvatarSyncState(
+          localProfilePath: '/tmp/primary_local.jpg',
+          remoteProfileUrl: 'primary_photo.jpg',
+        ),
+        user: UserModel(id: '99', firstName: 'Primary', profileImage: 'primary_photo.jpg'),
+        primaryCard: primaryCard,
+        currentCard: emptyAltCard,
+        cards: [primaryCard, emptyAltCard],
+        preferCurrentCard: true,
+      );
+      expect(altWhenEmpty.imageUrl, isNull);
+      expect(altWhenEmpty.localFilePath, isNull);
+
+      // 3. Clearing Primary Card does NOT hide an alternative card's own photo
+      final altWhenPrimaryCleared = AvatarSyncNotifier.resolveUserAvatar(
+        syncState: const AvatarSyncState(
+          profileCleared: true,
+          localProfilePathsByCard: {404: '/tmp/alt_local.jpg'},
+        ),
+        primaryCard: emptyPrimaryCard,
+        currentCard: altCardWithPhoto,
+        cards: [emptyPrimaryCard, altCardWithPhoto],
+        preferCurrentCard: true,
+      );
+      expect(altWhenPrimaryCleared.imageUrl, equals('alt_photo.jpg'));
+      expect(altWhenPrimaryCleared.localFilePath, equals('/tmp/alt_local.jpg'));
+
+      // 4. Uploading & clearing an alternative card leaves global primary state untouched
+      final container = ProviderContainer();
+      final notifier = container.read(avatarSyncProvider.notifier);
+      await notifier.completeProfileUpload(
+        userId: '99',
+        workProfileId: 301,
+        isPrimary: true,
+        remoteUrl: 'primary_photo.jpg',
+      );
+
+      final altDurable = await notifier.beginProfileUpload(
+        altPicked.path,
+        userId: '99',
+        workProfileId: 404,
+        isPrimary: false,
+      );
+      await notifier.completeProfileUpload(
+        userId: '99',
+        workProfileId: 404,
+        isPrimary: false,
+        remoteUrl: 'alt_uploaded.jpg',
+        localPath: altDurable,
+      );
+
+      var syncState = container.read(avatarSyncProvider);
+      expect(syncState.remoteProfileUrl, equals('primary_photo.jpg'));
+      expect(syncState.localProfilePathsByCard[404], equals(altDurable));
+
+      await notifier.clearProfileImage(
+        userId: '99',
+        workProfileId: 404,
+        isPrimary: false,
+        previousUrls: ['alt_uploaded.jpg'],
+      );
+
+      syncState = container.read(avatarSyncProvider);
+      expect(syncState.profileCleared, isFalse);
+      expect(syncState.remoteProfileUrl, equals('primary_photo.jpg'));
+      expect(syncState.localProfilePathsByCard.containsKey(404), isFalse);
+
+      container.dispose();
+      await tempDir.delete(recursive: true);
+    });
   });
 }

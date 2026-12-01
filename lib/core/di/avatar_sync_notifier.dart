@@ -55,6 +55,12 @@ class AvatarSyncState {
   /// True when company logo upload is running.
   final bool isUploadingLogo;
 
+  /// Per-card local preview paths for profile photos (keyed by workProfileId).
+  final Map<int, String> localProfilePathsByCard;
+
+  /// Per-card version counter for profile photos so `CachedNetworkImage` busts caches cleanly.
+  final Map<int, int> profileVersionsByCard;
+
   const AvatarSyncState({
     this.localProfilePath,
     this.remoteProfileUrl,
@@ -65,6 +71,8 @@ class AvatarSyncState {
     this.localLogoPathsByCard = const {},
     this.logoVersionsByCard = const {},
     this.isUploadingLogo = false,
+    this.localProfilePathsByCard = const {},
+    this.profileVersionsByCard = const {},
   });
 
   AvatarSyncState copyWith({
@@ -79,6 +87,8 @@ class AvatarSyncState {
     Map<int, String>? localLogoPathsByCard,
     Map<int, int>? logoVersionsByCard,
     bool? isUploadingLogo,
+    Map<int, String>? localProfilePathsByCard,
+    Map<int, int>? profileVersionsByCard,
   }) {
     return AvatarSyncState(
       localProfilePath: clearLocalProfilePath
@@ -96,6 +106,10 @@ class AvatarSyncState {
           localLogoPathsByCard ?? this.localLogoPathsByCard,
       logoVersionsByCard: logoVersionsByCard ?? this.logoVersionsByCard,
       isUploadingLogo: isUploadingLogo ?? this.isUploadingLogo,
+      localProfilePathsByCard:
+          localProfilePathsByCard ?? this.localProfilePathsByCard,
+      profileVersionsByCard:
+          profileVersionsByCard ?? this.profileVersionsByCard,
     );
   }
 }
@@ -113,6 +127,10 @@ class AvatarSyncNotifier extends Notifier<AvatarSyncState> {
       'logo_local_path_${userId}_$wpId';
   static String _logoVersionKey(String userId, int wpId) =>
       'logo_version_${userId}_$wpId';
+  static String _cardProfileLocalKey(String userId, int wpId) =>
+      'profile_local_path_${userId}_$wpId';
+  static String _cardProfileVersionKey(String userId, int wpId) =>
+      'profile_version_${userId}_$wpId';
 
   @override
   AvatarSyncState build() {
@@ -140,11 +158,15 @@ class AvatarSyncNotifier extends Notifier<AvatarSyncState> {
         }
       }
 
-      // Restore per-card logo local paths if still pending or cached on disk
+      // Restore per-card logo & profile local paths if still pending or cached on disk
       final restoredLogos = <int, String>{};
       final restoredLogoVersions = <int, int>{};
+      final restoredCardProfiles = <int, String>{};
+      final restoredCardProfileVersions = <int, int>{};
       final logoPrefix = 'logo_local_path_${userId}_';
       final verPrefix = 'logo_version_${userId}_';
+      final cardProfilePrefix = 'profile_local_path_${userId}_';
+      final cardProfileVerPrefix = 'profile_version_${userId}_';
       for (final key in prefs.getKeys()) {
         if (key.startsWith(logoPrefix)) {
           final wpId = int.tryParse(key.substring(logoPrefix.length)) ?? 0;
@@ -159,6 +181,22 @@ class AvatarSyncNotifier extends Notifier<AvatarSyncState> {
           final ver = prefs.getInt(key);
           if (ver != null) {
             restoredLogoVersions[wpId] = ver;
+          }
+        } else if (key.startsWith(cardProfilePrefix)) {
+          final wpId =
+              int.tryParse(key.substring(cardProfilePrefix.length)) ?? 0;
+          final path = prefs.getString(key);
+          if (!kIsWeb && path != null && path.isNotEmpty) {
+            if (await File(path.replaceFirst('file://', '')).exists()) {
+              restoredCardProfiles[wpId] = path;
+            }
+          }
+        } else if (key.startsWith(cardProfileVerPrefix)) {
+          final wpId =
+              int.tryParse(key.substring(cardProfileVerPrefix.length)) ?? 0;
+          final ver = prefs.getInt(key);
+          if (ver != null) {
+            restoredCardProfileVersions[wpId] = ver;
           }
         }
       }
@@ -186,15 +224,29 @@ class AvatarSyncNotifier extends Notifier<AvatarSyncState> {
           ...restoredLogoVersions,
           ...state.logoVersionsByCard,
         },
+        localProfilePathsByCard: {
+          ...restoredCardProfiles,
+          ...state.localProfilePathsByCard,
+        },
+        profileVersionsByCard: {
+          ...restoredCardProfileVersions,
+          ...state.profileVersionsByCard,
+        },
       );
     } catch (_) {}
   }
 
   /// Copies picked image into durable storage and broadcasts immediate local preview
   /// to every listening screen before network upload finishes.
+  ///
+  /// When [isPrimary] is false and [workProfileId] is provided, only that specific
+  /// alternative card's local preview & version are updated — global/primary app
+  /// avatars remain untouched.
   Future<String> beginProfileUpload(
     String pickedPath, {
     String? userId,
+    int? workProfileId,
+    bool isPrimary = true,
     Iterable<String?> previousUrls = const [],
   }) async {
     final durablePath = await LocalMediaStore.persistPickedMedia(
@@ -204,6 +256,39 @@ class AvatarSyncNotifier extends Notifier<AvatarSyncState> {
     UploadUrlResolver.bustCache();
     final nextVersion = UploadUrlResolver.cacheVersion;
 
+    final updatedCardLocals =
+        Map<int, String>.from(state.localProfilePathsByCard);
+    final updatedCardVersions =
+        Map<int, int>.from(state.profileVersionsByCard);
+    String? oldCardLocal;
+    if (workProfileId != null) {
+      oldCardLocal = updatedCardLocals[workProfileId];
+      updatedCardLocals[workProfileId] = durablePath;
+      updatedCardVersions[workProfileId] = nextVersion;
+    }
+
+    if (!isPrimary && workProfileId != null) {
+      state = state.copyWith(
+        localProfilePathsByCard: updatedCardLocals,
+        profileVersionsByCard: updatedCardVersions,
+        isUploadingProfile: true,
+      );
+      if (oldCardLocal != null && oldCardLocal != durablePath) {
+        LocalMediaStore.deleteOwnedFile(oldCardLocal);
+      }
+      await LocalMediaStore.evictImageCaches(previousUrls, type: 'profile');
+      if (userId != null && userId.isNotEmpty) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(
+              _cardProfileLocalKey(userId, workProfileId), durablePath);
+          await prefs.setInt(
+              _cardProfileVersionKey(userId, workProfileId), nextVersion);
+        } catch (_) {}
+      }
+      return durablePath;
+    }
+
     final previousLocal = state.localProfilePath;
     state = state.copyWith(
       localProfilePath: durablePath,
@@ -211,6 +296,8 @@ class AvatarSyncNotifier extends Notifier<AvatarSyncState> {
       profileCleared: false,
       isUploadingProfile: true,
       hasPendingProfileSync: true,
+      localProfilePathsByCard: updatedCardLocals,
+      profileVersionsByCard: updatedCardVersions,
     );
 
     if (previousLocal != null && previousLocal != durablePath) {
@@ -230,6 +317,15 @@ class AvatarSyncNotifier extends Notifier<AvatarSyncState> {
         pendingSync: true,
         cleared: false,
       );
+      if (workProfileId != null) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(
+              _cardProfileLocalKey(userId, workProfileId), durablePath);
+          await prefs.setInt(
+              _cardProfileVersionKey(userId, workProfileId), nextVersion);
+        } catch (_) {}
+      }
     }
     return durablePath;
   }
@@ -238,12 +334,42 @@ class AvatarSyncNotifier extends Notifier<AvatarSyncState> {
   /// and persists metadata for app restarts.
   Future<void> completeProfileUpload({
     String? userId,
+    int? workProfileId,
+    bool isPrimary = true,
     String? remoteUrl,
     String? localPath,
   }) async {
     UploadUrlResolver.bustCache();
     final nextVersion = UploadUrlResolver.cacheVersion;
     final cleanRemote = (remoteUrl ?? '').trim();
+
+    final updatedCardVersions =
+        Map<int, int>.from(state.profileVersionsByCard);
+    final updatedCardLocals =
+        Map<int, String>.from(state.localProfilePathsByCard);
+    if (workProfileId != null) {
+      updatedCardVersions[workProfileId] = nextVersion;
+      if (localPath != null && localPath.isNotEmpty) {
+        updatedCardLocals[workProfileId] = localPath;
+      }
+    }
+
+    if (!isPrimary && workProfileId != null) {
+      await LocalMediaStore.evictImageCaches([cleanRemote], type: 'profile');
+      state = state.copyWith(
+        localProfilePathsByCard: updatedCardLocals,
+        profileVersionsByCard: updatedCardVersions,
+        isUploadingProfile: false,
+      );
+      if (userId != null && userId.isNotEmpty) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setInt(
+              _cardProfileVersionKey(userId, workProfileId), nextVersion);
+        } catch (_) {}
+      }
+      return;
+    }
 
     await LocalMediaStore.evictImageCaches(
       [state.remoteProfileUrl, cleanRemote],
@@ -259,6 +385,8 @@ class AvatarSyncNotifier extends Notifier<AvatarSyncState> {
       profileCleared: false,
       isUploadingProfile: false,
       hasPendingProfileSync: false,
+      localProfilePathsByCard: updatedCardLocals,
+      profileVersionsByCard: updatedCardVersions,
     );
 
     if (userId != null && userId.isNotEmpty) {
@@ -277,8 +405,32 @@ class AvatarSyncNotifier extends Notifier<AvatarSyncState> {
   /// or reverts to server URL when [revertLocal] is true.
   Future<void> failProfileUpload({
     String? userId,
+    int? workProfileId,
+    bool isPrimary = true,
     bool revertLocal = false,
   }) async {
+    if (!isPrimary && workProfileId != null) {
+      final updatedCardLocals =
+          Map<int, String>.from(state.localProfilePathsByCard);
+      final oldCardLocal = revertLocal
+          ? updatedCardLocals.remove(workProfileId)
+          : updatedCardLocals[workProfileId];
+      state = state.copyWith(
+        localProfilePathsByCard: updatedCardLocals,
+        isUploadingProfile: false,
+      );
+      if (revertLocal && oldCardLocal != null) {
+        await LocalMediaStore.deleteOwnedFile(oldCardLocal);
+        if (userId != null && userId.isNotEmpty) {
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.remove(_cardProfileLocalKey(userId, workProfileId));
+          } catch (_) {}
+        }
+      }
+      return;
+    }
+
     final oldLocal = state.localProfilePath;
     state = state.copyWith(
       clearLocalProfilePath: revertLocal,
@@ -330,12 +482,46 @@ class AvatarSyncNotifier extends Notifier<AvatarSyncState> {
   }
 
   /// Clears profile image across screens and removes cached/owned files.
+  /// When [isPrimary] is false and [workProfileId] is provided, only that
+  /// alternative card's profile photo state is cleared.
   Future<void> clearProfileImage({
     String? userId,
+    int? workProfileId,
+    bool isPrimary = true,
     Iterable<String?> previousUrls = const [],
   }) async {
     UploadUrlResolver.bustCache();
     final nextVersion = UploadUrlResolver.cacheVersion;
+
+    final updatedCardLocals =
+        Map<int, String>.from(state.localProfilePathsByCard);
+    final updatedCardVersions =
+        Map<int, int>.from(state.profileVersionsByCard);
+    final oldCardLocal =
+        workProfileId != null ? updatedCardLocals.remove(workProfileId) : null;
+    if (workProfileId != null) {
+      updatedCardVersions[workProfileId] = nextVersion;
+    }
+
+    if (!isPrimary && workProfileId != null) {
+      await LocalMediaStore.evictImageCaches(previousUrls, type: 'profile');
+      state = state.copyWith(
+        localProfilePathsByCard: updatedCardLocals,
+        profileVersionsByCard: updatedCardVersions,
+        isUploadingProfile: false,
+      );
+      await LocalMediaStore.deleteOwnedFile(oldCardLocal);
+      if (userId != null && userId.isNotEmpty) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove(_cardProfileLocalKey(userId, workProfileId));
+          await prefs.setInt(
+              _cardProfileVersionKey(userId, workProfileId), nextVersion);
+        } catch (_) {}
+      }
+      return;
+    }
+
     final oldLocal = state.localProfilePath;
 
     await LocalMediaStore.evictImageCaches(
@@ -350,9 +536,14 @@ class AvatarSyncNotifier extends Notifier<AvatarSyncState> {
       profileCleared: true,
       isUploadingProfile: false,
       hasPendingProfileSync: false,
+      localProfilePathsByCard: updatedCardLocals,
+      profileVersionsByCard: updatedCardVersions,
     );
 
     await LocalMediaStore.deleteOwnedFile(oldLocal);
+    if (oldCardLocal != null && oldCardLocal != oldLocal) {
+      await LocalMediaStore.deleteOwnedFile(oldCardLocal);
+    }
     if (userId != null && userId.isNotEmpty) {
       await _persistProfilePrefs(
         userId: userId,
@@ -362,6 +553,14 @@ class AvatarSyncNotifier extends Notifier<AvatarSyncState> {
         pendingSync: false,
         cleared: true,
       );
+      if (workProfileId != null) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove(_cardProfileLocalKey(userId, workProfileId));
+          await prefs.setInt(
+              _cardProfileVersionKey(userId, workProfileId), nextVersion);
+        } catch (_) {}
+      }
     }
   }
 
@@ -493,6 +692,15 @@ class AvatarSyncNotifier extends Notifier<AvatarSyncState> {
   }
 
   /// Single unified resolution algorithm for any screen displaying the current user's avatar.
+  ///
+  /// - Global app avatars (`preferCurrentCard == false`) strictly resolve ONLY from
+  ///   the Primary Card / user profile (`syncState.localProfilePath`,
+  ///   `syncState.remoteProfileUrl`, `user?.profileImage`, `primaryCard?.profileImageName`),
+  ///   never leaking alternative cards' photos.
+  /// - Card-specific avatars (`preferCurrentCard == true`) on an alternative card
+  ///   (`currentCard != null && !currentCard.isPrimary`) strictly resolve ONLY from
+  ///   that alternative card's own photo & per-card local preview, never leaking
+  ///   the Primary Card's photo onto an empty alternative card.
   static ResolvedAvatarData resolveUserAvatar({
     required AvatarSyncState syncState,
     UserModel? user,
@@ -501,18 +709,6 @@ class AvatarSyncNotifier extends Notifier<AvatarSyncState> {
     List<CardModel> cards = const [],
     bool preferCurrentCard = false,
   }) {
-    if (syncState.profileCleared) {
-      return ResolvedAvatarData(
-        localFilePath: null,
-        imageUrl: null,
-        version: syncState.profileImageVersion,
-      );
-    }
-
-    // Priority 1: Instant active local file preview (0ms delay while/after upload)
-    final localPath = syncState.localProfilePath;
-
-    // Priority 2: Remote URL waterfall across synchronized models
     String? pickClean(String? raw) {
       final t = (raw ?? '').trim();
       if (t.isEmpty ||
@@ -523,33 +719,65 @@ class AvatarSyncNotifier extends Notifier<AvatarSyncState> {
       return t;
     }
 
-    String? remote;
-    if (preferCurrentCard) {
-      remote = pickClean(currentCard?.profileImageName) ??
-          pickClean(syncState.remoteProfileUrl) ??
-          pickClean(user?.profileImage) ??
-          pickClean(primaryCard?.profileImageName);
-    } else {
-      remote = pickClean(syncState.remoteProfileUrl) ??
-          pickClean(user?.profileImage) ??
-          pickClean(primaryCard?.profileImageName) ??
-          pickClean(currentCard?.profileImageName);
+    if (preferCurrentCard && currentCard != null && !currentCard.isPrimary) {
+      final wpId = currentCard.workProfileId;
+      final cardLocal = syncState.localProfilePathsByCard[wpId];
+      final cardVersion =
+          syncState.profileVersionsByCard[wpId] ?? syncState.profileImageVersion;
+      return ResolvedAvatarData(
+        localFilePath: cardLocal,
+        imageUrl: pickClean(currentCard.profileImageName),
+        version: cardVersion,
+      );
     }
 
-    if (remote == null) {
+    if (syncState.profileCleared) {
+      return ResolvedAvatarData(
+        localFilePath: null,
+        imageUrl: null,
+        version: syncState.profileImageVersion,
+      );
+    }
+
+    CardModel? effectivePrimary = primaryCard;
+    if (effectivePrimary == null && cards.isNotEmpty) {
       for (final card in cards) {
-        final candidate = pickClean(card.profileImageName);
-        if (candidate != null) {
-          remote = candidate;
+        if (card.isPrimary) {
+          effectivePrimary = card;
           break;
         }
       }
     }
 
+    final primaryWpId = preferCurrentCard
+        ? (currentCard?.workProfileId ?? effectivePrimary?.workProfileId)
+        : effectivePrimary?.workProfileId;
+    final perCardLocal = primaryWpId != null
+        ? syncState.localProfilePathsByCard[primaryWpId]
+        : null;
+    final localPath = syncState.localProfilePath ?? perCardLocal;
+
+    final String? remote;
+    if (preferCurrentCard) {
+      remote = pickClean(currentCard?.profileImageName) ??
+          pickClean(syncState.remoteProfileUrl) ??
+          pickClean(effectivePrimary?.profileImageName) ??
+          pickClean(user?.profileImage);
+    } else {
+      remote = pickClean(syncState.remoteProfileUrl) ??
+          pickClean(user?.profileImage) ??
+          pickClean(effectivePrimary?.profileImageName);
+    }
+
+    final version = (primaryWpId != null
+            ? syncState.profileVersionsByCard[primaryWpId]
+            : null) ??
+        syncState.profileImageVersion;
+
     return ResolvedAvatarData(
       localFilePath: localPath,
       imageUrl: remote,
-      version: syncState.profileImageVersion,
+      version: version,
     );
   }
 }

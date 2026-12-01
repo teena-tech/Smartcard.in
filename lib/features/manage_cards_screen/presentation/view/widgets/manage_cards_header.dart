@@ -159,7 +159,9 @@ Widget buildProfileHeader(
                                 ),
                               );
 
-                          if (avatarSync.profileCleared) {
+                          final isPrimaryCard =
+                              cardState.currentCard?.isPrimary ?? true;
+                          if (isPrimaryCard && avatarSync.profileCleared) {
                             return initialsFallback();
                           }
                           if ((resolved.localFilePath ?? '').isEmpty &&

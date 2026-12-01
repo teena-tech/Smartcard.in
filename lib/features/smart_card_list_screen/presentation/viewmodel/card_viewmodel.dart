@@ -1203,6 +1203,7 @@ class CardViewModel extends Notifier<CardState> {
   Future<bool> handleUploadProfileImage(String path, dynamic crop) async {
     final targetUserId = userId;
     final wpId = currentCard?.workProfileId;
+    final isPrimaryCard = currentCard?.isPrimary == true || _cards.length <= 1;
     final oldUrl = currentCard?.profileImageName ?? _selectedCardDetails?.profileImageName;
 
     String durablePath = path;
@@ -1210,6 +1211,8 @@ class CardViewModel extends Notifier<CardState> {
       durablePath = await ref.read(avatarSyncProvider.notifier).beginProfileUpload(
             path,
             userId: targetUserId,
+            workProfileId: wpId,
+            isPrimary: isPrimaryCard,
             previousUrls: [oldUrl],
           );
     } catch (_) {
@@ -1233,9 +1236,12 @@ class CardViewModel extends Notifier<CardState> {
       );
       if (response == null || response['success'] == false) {
         try {
-          await ref
-              .read(avatarSyncProvider.notifier)
-              .failProfileUpload(userId: targetUserId, revertLocal: true);
+          await ref.read(avatarSyncProvider.notifier).failProfileUpload(
+                userId: targetUserId,
+                workProfileId: wpId,
+                isPrimary: isPrimaryCard,
+                revertLocal: true,
+              );
         } catch (_) {}
         _errorMessage = 'Failed to upload profile image';
         return false;
@@ -1257,6 +1263,8 @@ class CardViewModel extends Notifier<CardState> {
       try {
         await ref.read(avatarSyncProvider.notifier).completeProfileUpload(
               userId: targetUserId,
+              workProfileId: wpId,
+              isPrimary: isPrimaryCard,
               remoteUrl: effectiveRemoteUrl,
               localPath: durablePath,
             );
@@ -1274,7 +1282,8 @@ class CardViewModel extends Notifier<CardState> {
       );
 
       // Keep ProfileViewModel, AuthViewModel, DashboardViewModel & cached user in sync
-      if (currentCard?.isPrimary == true || _cards.length <= 1) {
+      // ONLY when updating the Primary Card (alternative card photos stay isolated to that card).
+      if (isPrimaryCard) {
         try {
           ref
               .read(profileViewModelProvider.notifier)
@@ -1410,13 +1419,17 @@ class CardViewModel extends Notifier<CardState> {
     _notify();
     AppLoadingService.instance.startTask();
     try {
+      final wpId = currentCard?.workProfileId;
+      final isPrimaryCard = currentCard?.isPrimary == true || _cards.length <= 1;
       await _userRepository.deleteProfileImage(
         targetUserId,
-        workProfileId: currentCard?.workProfileId,
+        workProfileId: wpId,
       );
       try {
         await ref.read(avatarSyncProvider.notifier).clearProfileImage(
               userId: targetUserId,
+              workProfileId: wpId,
+              isPrimary: isPrimaryCard,
               previousUrls: [oldUrl],
             );
       } catch (_) {
@@ -1433,18 +1446,22 @@ class CardViewModel extends Notifier<CardState> {
       if (targetUserId.isNotEmpty && _cards.isNotEmpty) {
         await _cacheCardsLocally(targetUserId, _cards);
       }
-      try {
-        ref.read(profileViewModelProvider.notifier).applySyncedProfileImage('');
-      } catch (_) {}
-      try {
-        final authNotifier = ref.read(authViewModelProvider.notifier);
-        if (authNotifier.currentUser != null) {
-          authNotifier.updateUser(authNotifier.currentUser!.copyWith(profileImage: ''));
-        }
-      } catch (_) {}
-      try {
-        ref.read(dashboardViewModelProvider.notifier).setProfileImageUrl('', clear: true);
-      } catch (_) {}
+      if (isPrimaryCard) {
+        try {
+          ref.read(profileViewModelProvider.notifier).applySyncedProfileImage('');
+        } catch (_) {}
+        try {
+          final authNotifier = ref.read(authViewModelProvider.notifier);
+          if (authNotifier.currentUser != null) {
+            final clearedUser = authNotifier.currentUser!.copyWith(profileImage: '');
+            authNotifier.updateUser(clearedUser);
+            unawaited(ProfileLocalDataSource().saveUser(clearedUser));
+          }
+        } catch (_) {}
+        try {
+          ref.read(dashboardViewModelProvider.notifier).setProfileImageUrl('', clear: true);
+        } catch (_) {}
+      }
 
       _successMessage = 'Profile photo removed successfully!';
       try {
