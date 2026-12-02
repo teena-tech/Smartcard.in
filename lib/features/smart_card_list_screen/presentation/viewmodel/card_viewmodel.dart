@@ -587,7 +587,7 @@ class CardViewModel extends Notifier<CardState> {
         email: masterProfile?.email ?? _selectedCardDetails?.email ?? '',
         designation: defaultDesignation,
         companyLogo: defaultLogo.isNotEmpty ? defaultLogo : null,
-        qrCode: 'https://thesmartcards.in?sc=$newCardNo',
+        qrCode: 'https://thesmartcards.com?sc=$newCardNo',
         tabLabel: 'Card $newCardNo',
         captionName: 'Card $newCardNo',
         isPrimary: false,

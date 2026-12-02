@@ -405,19 +405,19 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
 
 
   String _formatFullSmartCardUrl(String? rawUrl) {
-    if (rawUrl == null || rawUrl.trim().isEmpty) return 'https://thesmartcards.in';
+    if (rawUrl == null || rawUrl.trim().isEmpty) return 'https://thesmartcards.com';
     final trimmed = rawUrl.trim();
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       return trimmed;
     }
     if (trimmed.startsWith('?sc=') || trimmed.startsWith('sc=')) {
       final q = trimmed.startsWith('?') ? trimmed : '?$trimmed';
-      return 'https://thesmartcards.in$q';
+      return 'https://thesmartcards.com$q';
     }
     if (trimmed.startsWith('/c/') || trimmed.startsWith('/')) {
-      return 'https://thesmartcards.in$trimmed';
+      return 'https://thesmartcards.com$trimmed';
     }
-    return 'https://thesmartcards.in/c/$trimmed';
+    return 'https://thesmartcards.com/c/$trimmed';
   }
 
   List<Map<String, dynamic>> _getContactCards(ScannedContactModel contact) {

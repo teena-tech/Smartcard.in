@@ -33,7 +33,7 @@ class CardModel {
   bool get isCorporate => isOrganization;
 
   /// The URL to encode into the QR code and display/share.
-  /// Reads directly from database `qr_code` field (e.g., https://thesmartcards.in/?sc=...) 
+  /// Reads directly from database `qr_code` field (e.g., https://thesmartcards.com/?sc=...) 
   /// matching the Preview button logic.
   String get qrData {
     final rawQr = (qrCode ?? '').trim();
@@ -45,7 +45,7 @@ class CardModel {
     if (profileUrl != null && profileUrl!.isNotEmpty) {
       return profileUrl!;
     }
-    return 'https://thesmartcards.in/profile/$workProfileId';
+    return 'https://thesmartcards.com/profile/$workProfileId';
   }
 
 

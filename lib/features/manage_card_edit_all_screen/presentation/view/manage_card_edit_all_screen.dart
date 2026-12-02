@@ -440,7 +440,7 @@ class _ManageCardEditAllScreenState extends ConsumerState<ManageCardEditAllScree
       final liveLink = card?.profileUrl ?? 
           ((card?.qrCode != null && card!.qrCode!.isNotEmpty)
               ? card.qrCode!
-              : 'https://thesmartcards.in/profile/${card?.workProfileId ?? viewModel.userId}');
+              : 'https://thesmartcards.com/profile/${card?.workProfileId ?? viewModel.userId}');
 
       try {
         final uri = Uri.parse(liveLink);

@@ -318,7 +318,7 @@ class ContactActionHelper {
       if (contact.cardUrl != null && contact.cardUrl!.isNotEmpty) {
         final cardLink = contact.cardUrl!.startsWith('http')
             ? contact.cardUrl!
-            : 'https://thesmartcards.in/c/${contact.cardUrl!}';
+            : 'https://thesmartcards.com/c/${contact.cardUrl!}';
         addUrl(cardLink, 'SmartCard Profile');
       }
       if (contact.matchedCards != null) {

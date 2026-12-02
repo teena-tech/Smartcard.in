@@ -163,12 +163,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
           final currentCard = cardVm.currentCard;
           final targetUserId = profileVm.user?.id ?? currentCard?.accountUserId.toString() ?? '';
           if (currentCard != null) {
-            final url = currentCard.qrData.isNotEmpty ? currentCard.qrData : 'https://thesmartcards.in/profile/${currentCard.userId}';
+            final url = currentCard.qrData.isNotEmpty ? currentCard.qrData : 'https://thesmartcards.com/profile/${currentCard.userId}';
             await SharePlus.instance.share(ShareParams(text: url));
             profileVm.incrementShareCount(targetUserId);
           } else if (cardVm.cards.isNotEmpty) {
             final card = cardVm.cards.first;
-            final url = card.qrData.isNotEmpty ? card.qrData : 'https://thesmartcards.in/profile/${card.userId}';
+            final url = card.qrData.isNotEmpty ? card.qrData : 'https://thesmartcards.com/profile/${card.userId}';
             await SharePlus.instance.share(ShareParams(text: url));
             profileVm.incrementShareCount(targetUserId);
           } else {
