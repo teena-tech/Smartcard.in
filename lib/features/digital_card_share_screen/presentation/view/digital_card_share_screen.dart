@@ -9,6 +9,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:smartcard_flutter/features/contacts_screen/data/models/contact_model.dart';
+import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
 
 class DigitalCardShareScreen extends StatefulWidget {
@@ -272,7 +273,7 @@ class _DigitalCardShareScreenState extends State<DigitalCardShareScreen> {
                 backgroundColor: const Color(0xFF0284C7),
                 child: Text(
                   _getInitials(widget.contact.name),
-                  style: const TextStyle(
+                  style: AppFonts.poppins(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
                     fontSize: 18,
@@ -286,10 +287,10 @@ class _DigitalCardShareScreenState extends State<DigitalCardShareScreen> {
                   children: [
                     Text(
                       widget.contact.name,
-                      style: const TextStyle(
+                      style: AppFonts.poppins(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0F172A),
+                        color: const Color(0xFF0F172A),
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -297,10 +298,10 @@ class _DigitalCardShareScreenState extends State<DigitalCardShareScreen> {
                     if (widget.contact.jobTitle.isNotEmpty)
                       Text(
                         widget.contact.jobTitle,
-                        style: const TextStyle(
+                        style: AppFonts.poppins(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF0284C7),
+                          color: const Color(0xFF0284C7),
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -308,9 +309,9 @@ class _DigitalCardShareScreenState extends State<DigitalCardShareScreen> {
                     if (widget.contact.company.isNotEmpty)
                       Text(
                         widget.contact.company,
-                        style: const TextStyle(
+                        style: AppFonts.poppins(
                           fontSize: 12,
-                          color: Color(0xFF64748B),
+                          color: const Color(0xFF64748B),
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -364,10 +365,10 @@ class _DigitalCardShareScreenState extends State<DigitalCardShareScreen> {
                 (widget.contact.phone != null && widget.contact.phone!.isNotEmpty)
                     ? widget.contact.phone!
                     : widget.contact.email!,
-                style: const TextStyle(
+                style: AppFonts.poppins(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: Color(0xFF475569),
+                  color: const Color(0xFF475569),
                 ),
               ),
             ),
@@ -392,7 +393,7 @@ class _DigitalCardShareScreenState extends State<DigitalCardShareScreen> {
         elevation: 0,
         minimumSize: const Size.fromHeight(50),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+        textStyle: AppFonts.poppins(fontWeight: FontWeight.w600, fontSize: 14),
       ),
     );
   }

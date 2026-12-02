@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 
 class OTPInputField extends StatefulWidget {
   const OTPInputField({
@@ -184,10 +185,10 @@ class _OTPInputFieldState extends State<OTPInputField> {
                 maxLength: widget.length, // Allow any box to receive full pasted/autofilled code
                 autofillHints: const [AutofillHints.oneTimeCode],
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                style: const TextStyle(
+                style: AppFonts.poppins(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF111827),
+                  color: const Color(0xFF111827),
                 ),
                 decoration: InputDecoration(
                   counterText: '',
@@ -196,10 +197,10 @@ class _OTPInputFieldState extends State<OTPInputField> {
                   hintText: (!_focusNodes[index].hasFocus && _controllers[index].text.isEmpty)
                       ? '•'
                       : null,
-                  hintStyle: const TextStyle(
+                  hintStyle: AppFonts.poppins(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFFCBD5E1),
+                    color: const Color(0xFFCBD5E1),
                     height: 1.0,
                   ),
                   contentPadding: EdgeInsets.zero,

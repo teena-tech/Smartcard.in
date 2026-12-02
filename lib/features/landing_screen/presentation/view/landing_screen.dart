@@ -3,6 +3,7 @@ import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
+import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/core/services/api_config.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
@@ -193,7 +194,7 @@ class _LandingScreenState extends ConsumerState<LandingScreen> {
                     if ((currentSlide['title'] ?? '').toString().isNotEmpty) ...[
                       Text(
                         currentSlide['title'] ?? '',
-                        style: const TextStyle(
+                        style: AppFonts.poppins(
                           color: Colors.white,
                           fontSize: 26,
                           fontWeight: FontWeight.bold,
@@ -205,7 +206,7 @@ class _LandingScreenState extends ConsumerState<LandingScreen> {
                     if ((currentSlide['subtitle'] ?? '').toString().isNotEmpty) ...[
                       Text(
                         currentSlide['subtitle'] ?? '',
-                        style: const TextStyle(
+                        style: AppFonts.poppins(
                           color: Colors.white70,
                           fontSize: 13,
                         ),
@@ -265,20 +266,20 @@ class _LandingScreenState extends ConsumerState<LandingScreen> {
                           ),
                           elevation: 4,
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
                               "GET STARTED",
-                              style: TextStyle(
+                              style: AppFonts.poppins(
                                 color: Colors.white,
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
                                 letterSpacing: 0.5,
                               ),
                             ),
-                            SizedBox(width: 8),
-                            Icon(Icons.arrow_forward_rounded, color: Colors.white),
+                            const SizedBox(width: 8),
+                            const Icon(Icons.arrow_forward_rounded, color: Colors.white),
                           ],
                         ),
                       ),
@@ -305,9 +306,9 @@ class _LandingScreenState extends ConsumerState<LandingScreen> {
                                 borderRadius: BorderRadius.circular(30),
                               ),
                             ),
-                            child: const Text(
+                            child: Text(
                               "REGISTER FREE",
-                              style: TextStyle(
+                              style: AppFonts.poppins(
                                 color: Colors.white,
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
@@ -334,9 +335,9 @@ class _LandingScreenState extends ConsumerState<LandingScreen> {
                                 borderRadius: BorderRadius.circular(30),
                               ),
                             ),
-                            child: const Text(
+                            child: Text(
                               "LOGIN",
-                              style: TextStyle(
+                              style: AppFonts.poppins(
                                 color: Colors.white,
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,

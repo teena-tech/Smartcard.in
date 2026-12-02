@@ -32,7 +32,7 @@ class SupportScreen extends ConsumerWidget {
               24,
               MediaQuery.paddingOf(context).top + 16,
               24,
-              24,
+              MediaQuery.paddingOf(context).bottom + 36,
             ),
             child: Column(
             children: [

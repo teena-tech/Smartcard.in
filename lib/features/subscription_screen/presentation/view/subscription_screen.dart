@@ -308,11 +308,11 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                         icon: const Icon(Icons.arrow_back, color: Colors.white),
                         onPressed: () => Navigator.pop(context),
                       ),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Premium Checkout',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
+                          style: AppFonts.poppins(
                             color: Colors.white,
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
@@ -771,7 +771,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                 16,
                 MediaQuery.paddingOf(context).top + 16,
                 16,
-                16,
+                MediaQuery.paddingOf(context).bottom + 36,
               ),
             child: Consumer(builder: (context, ref, child) {
   final vm = ref.watch(subscriptionViewModelProvider);
@@ -1066,127 +1066,6 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                         ],
                       ),
                     ),
-
-                    const SizedBox(height: 20),
-                    Container(
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: const Color(0xFFE53935).withValues(alpha: 0.6), width: 1.2),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.grey.withValues(alpha: 0.1),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Free User Privileges',
-                              style: AppFonts.poppins(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: const Color(0xFF1E233A),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            const _BenefitItem(
-                              icon: Icons.badge,
-                              title: 'Lifetime digital business card',
-                              subtitle: 'Single card theme with customization',
-                            ),
-                            const SizedBox(height: 12),
-                            const _BenefitItem(
-                              icon: Icons.person,
-                              title: 'Professional profile management',
-                              subtitle: '1 profile management included',
-                            ),
-                            const SizedBox(height: 12),
-                            const _BenefitItem(
-                              icon: Icons.qr_code_scanner,
-                              title: '25 scans & contact saves',
-                              subtitle: 'Business card scanning and storage limit',
-                            ),
-                            const SizedBox(height: 12),
-                            const _BenefitItem(
-                              icon: Icons.share,
-                              title: 'Multi-channel sharing',
-                              subtitle: 'Share via App, QR code, NFC & link',
-                            ),
-                            const SizedBox(height: 20),
-                            const Divider(),
-                            const SizedBox(height: 16),
-                            Text(
-                              'Premium Features',
-                              style: AppFonts.poppins(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.primaryRed,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Everything in the Free plan, plus:',
-                              style: AppFonts.poppins(
-                                fontSize: 12,
-                                color: Colors.grey.shade600,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            const _BenefitItem(
-                              icon: Icons.style,
-                              title: 'Unlimited Cards & Profiles',
-                              subtitle: 'Create and manage unlimited cards and professional profiles',
-                            ),
-                            const SizedBox(height: 12),
-                            const _BenefitItem(
-                              icon: Icons.center_focus_strong,
-                              title: 'Unlimited Card Scans',
-                              subtitle: 'Scan and save unlimited business contacts',
-                            ),
-                            const SizedBox(height: 12),
-                            const _BenefitItem(
-                              icon: Icons.palette,
-                              title: 'All Premium Card Themes',
-                              subtitle: 'Full access to all current and upcoming premium themes',
-                            ),
-                            const SizedBox(height: 12),
-                            const _BenefitItem(
-                              icon: Icons.block,
-                              title: 'Ad-free Experience',
-                              subtitle: 'Zero advertisements displayed across the app',
-                            ),
-                            const SizedBox(height: 24),
-                            SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton(
-                                onPressed: _openCheckoutModal,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppColors.primaryRed,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(vertical: 16),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  elevation: 0,
-                                ),
-                                child: Text(
-                                  planButtonText,
-                                  style: AppFonts.poppins(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                     ],
                   );
               },
@@ -1360,55 +1239,6 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _BenefitItem extends ConsumerWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  const _BenefitItem({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          icon,
-          color: AppColors.primaryRed,
-          size: 28,
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: AppFonts.poppins(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 16,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                style: AppFonts.poppins(
-                  fontSize: 14,
-                  color: Colors.grey[600],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

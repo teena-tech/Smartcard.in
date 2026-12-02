@@ -11,6 +11,7 @@ import 'package:flutter_widget_from_html/flutter_widget_from_html.dart'
     hide ImageSource;
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
+import 'package:smartcard_flutter/core/utils/card_actions_helper.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view/widgets/manage_cards_header.dart';
 import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view/widgets/manage_cards_summary.dart';
@@ -37,17 +38,35 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.initialCard?.isOrganization == true) {
-        return;}
+        return;
+      }
+      final viewModel = ref.read(cardViewModelProvider.notifier);
+      if (viewModel.cards.isNotEmpty) {
+        if (widget.initialCard != null) {
+          final idx = viewModel.cards.indexWhere(
+            (c) =>
+                c.workProfileId == widget.initialCard!.workProfileId &&
+                c.cardId == widget.initialCard!.cardId,
+          );
+          if (idx >= 0 && viewModel.currentIndex != idx) {
+            viewModel.setCurrentIndex(idx);
+          }
+        }
+        return;
+      }
       final authViewModel = ref.read(authViewModelProvider.notifier);
       final user = authViewModel.currentUser;
       if (user != null) {
         final name = '${user.firstName ?? ""} ${user.lastName ?? ""}'.trim();
-        ref.read(cardViewModelProvider.notifier).init(
+        viewModel.init(
           userId: user.id ?? "",
           fallbackName: name,
           fallbackPhone: user.phone ?? "",
           fallbackEmail: user.email,
-        );}});}
+        );
+      }
+    });
+  }
 
   Future<String?> _cropImage(String filePath, bool isProfile) async {
     try {
@@ -333,7 +352,25 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
         child: LottieLoader(size: 80),
       );}
 
-    final currentCard = widget.initialCard ?? viewModel.currentCard;
+    final cardState = ref.watch(cardViewModelProvider);
+    int matchedCardIndex = -1;
+    CardModel? currentCard = viewModel.currentCard;
+    if (widget.initialCard != null && cardState.cards.isNotEmpty) {
+      matchedCardIndex = cardState.cards.indexWhere(
+        (c) =>
+            c.workProfileId == widget.initialCard!.workProfileId &&
+            c.cardId == widget.initialCard!.cardId,
+      );
+      if (matchedCardIndex >= 0) {
+        currentCard = cardState.cards[matchedCardIndex];
+      } else {
+        currentCard = viewModel.currentCard ?? widget.initialCard;
+      }
+    } else {
+      currentCard ??= widget.initialCard;
+    }
+    final bool isCardSuspended =
+        currentCard?.isSuspended ?? viewModel.isSuspended;
     final isOrganization = (widget.initialCard?.isOrganization == true) || (currentCard?.isOrganization == true);
 
     final orgDetails = (isOrganization && currentCard != null)
@@ -385,6 +422,7 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
         ),
         child: SafeArea(
           top: false,
+          bottom: false,
           child: Column(
             children: [
               // Main Editor Panel
@@ -465,38 +503,37 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          IgnorePointer(
-                            ignoring: viewModel.isSuspended,
-                            child: Opacity(
-                              opacity: viewModel.isSuspended ? 0.6 : 1.0,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                          if (currentCard?.isOrganization == true)
+                            Container(
+                              margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0F1E36),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: const Color(0xFF0284C7).withValues(alpha: 0.5),
+                                ),
+                              ),
+                              child: Row(
                                 children: [
-                                  if (viewModel.currentCard?.isOrganization == true)
-                                    Container(
-                                      margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF0F1E36),
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(color: const Color(0xFF0284C7).withValues(alpha: 0.5)),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          const Icon(Icons.lock_rounded, color: Color(0xFF38BDF8), size: 18),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            child: Text(
-                                              'Organization Card (Read-Only)\nAll details and branding are governed by your Organization Administrator.',
-                                              style: AppFonts.poppins(fontSize: 11.5, color: Colors.white, height: 1.35),
-                                            ),
-                                          ),
-                                        ],
+                                  const Icon(Icons.lock_rounded, color: Color(0xFF38BDF8), size: 18),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'Organization Card (Read-Only)\nAll details and branding are governed by your Organization Administrator.',
+                                      style: AppFonts.poppins(
+                                        fontSize: 11.5,
+                                        color: Colors.white,
+                                        height: 1.35,
                                       ),
                                     ),
+                                  ),
+                                ],
+                              ),
+                            ),
 
-                                  // Card Profile Preview Header
-                                  buildProfileHeader(
+                          // Card Profile Preview Header (always interactive for Back navigation)
+                          buildProfileHeader(
                             context,
                             viewModel,
                             details,
@@ -505,6 +542,7 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                             _showEditSheet,
                             isOrganization: isOrganization,
                             showTopBar: !widget.isTab,
+                            isSuspended: isCardSuspended,
                           ),
 
                           Transform.translate(
@@ -512,7 +550,9 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                             child: Container(
                               width: double.infinity,
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: isCardSuspended
+                                    ? const Color(0xFF1A1E29)
+                                    : Colors.white,
                                 borderRadius: const BorderRadius.vertical(
                                   top: Radius.circular(32),
                                 ),
@@ -524,15 +564,89 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                                   ),
                                 ],
                               ),
-                              padding: const EdgeInsets.fromLTRB(
+                              padding: EdgeInsets.fromLTRB(
                                 16.0,
                                 24.0,
                                 16.0,
-                                40.0,
+                                MediaQuery.paddingOf(context).bottom + 64.0,
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
+                                  if (isCardSuspended && currentCard != null) ...[
+                                    Container(
+                                      margin: const EdgeInsets.only(bottom: 18),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 12,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF11141C),
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(
+                                          color: Colors.redAccent.withValues(alpha: 0.5),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.pause_circle_filled_rounded,
+                                            color: Colors.redAccent,
+                                            size: 22,
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Text(
+                                              'This card is suspended.',
+                                              style: AppFonts.poppins(
+                                                color: Colors.white,
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                          ),
+                                          ElevatedButton(
+                                            onPressed: () =>
+                                                CardActionsHelper.confirmAndToggleSuspension(
+                                              context,
+                                              ref,
+                                              card: currentCard!,
+                                              cardIndex: matchedCardIndex >= 0
+                                                  ? matchedCardIndex
+                                                  : null,
+                                            ),
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: const Color(0xFF16A34A),
+                                              foregroundColor: Colors.white,
+                                              elevation: 0,
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 14,
+                                                vertical: 8,
+                                              ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius: BorderRadius.circular(10),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              'Unsuspend',
+                                              style: AppFonts.poppins(
+                                                color: Colors.white,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                  IgnorePointer(
+                                    ignoring: isCardSuspended,
+                                    child: Opacity(
+                                      opacity: isCardSuspended ? 0.35 : 1.0,
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
                                   // Company Avatar & Details
                                   Column(
                                     children: [
@@ -977,17 +1091,107 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                                          );},
                                      ),
                                    ),
-                                 ],
+                                        ],
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  if (!isOrganization && currentCard != null) ...[
+                                    const SizedBox(height: 40),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: SizedBox(
+                                            height: 48,
+                                            child: ElevatedButton.icon(
+                                              onPressed: viewModel.isSaving
+                                                  ? null
+                                                  : () =>
+                                                      CardActionsHelper.confirmAndToggleSuspension(
+                                                    context,
+                                                    ref,
+                                                    card: currentCard!,
+                                                    cardIndex: matchedCardIndex >= 0
+                                                        ? matchedCardIndex
+                                                        : null,
+                                                  ),
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: isCardSuspended
+                                                    ? const Color(0xFF16A34A)
+                                                    : AppColors.primaryRed,
+                                                foregroundColor: Colors.white,
+                                                elevation: 0,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius: BorderRadius.circular(14),
+                                                ),
+                                              ),
+                                              icon: Icon(
+                                                isCardSuspended
+                                                    ? Icons.play_circle_outline_rounded
+                                                    : Icons.pause_circle_outline_rounded,
+                                                color: Colors.white,
+                                                size: 18,
+                                              ),
+                                              label: Text(
+                                                isCardSuspended ? 'Unsuspend' : 'Suspend',
+                                                style: AppFonts.poppins(
+                                                  color: Colors.white,
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: SizedBox(
+                                            height: 48,
+                                            child: ElevatedButton.icon(
+                                              onPressed: viewModel.isSaving
+                                                  ? null
+                                                  : () => CardActionsHelper.confirmAndDeleteCard(
+                                                    context,
+                                                    ref,
+                                                    card: currentCard!,
+                                                    cardIndex: matchedCardIndex >= 0
+                                                        ? matchedCardIndex
+                                                        : null,
+                                                    popOnSuccess: !widget.isTab,
+                                                  ),
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: AppColors.primaryRed,
+                                                foregroundColor: Colors.white,
+                                                elevation: 0,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius: BorderRadius.circular(14),
+                                                ),
+                                              ),
+                                              icon: const Icon(
+                                                Icons.delete_outline_rounded,
+                                                color: Colors.white,
+                                                size: 18,
+                                              ),
+                                              label: Text(
+                                                'Delete',
+                                                style: AppFonts.poppins(
+                                                  color: Colors.white,
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ],
                               ),
-                            ],
+                            ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
+                    ),
               ),
             ],
           ),

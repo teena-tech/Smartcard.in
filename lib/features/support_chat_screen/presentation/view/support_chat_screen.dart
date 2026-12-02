@@ -312,7 +312,7 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
       backgroundColor: colors.backgroundStart,
       bottomNavigationBar: const GlobalBottomNav(),
       appBar: CommonAppBar(
-        titleText: 'SUPPORT CHAT',
+        titleText: 'Support Chat',
         showProfile: true,
         onProfileTap: () {
           Navigator.pushAndRemoveUntil(

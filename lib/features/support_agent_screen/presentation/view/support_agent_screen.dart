@@ -73,7 +73,7 @@ class _SupportAgentScreenState extends ConsumerState<SupportAgentScreen> {
       backgroundColor: colors.backgroundStart,
       bottomNavigationBar: const GlobalBottomNav(),
       appBar: CommonAppBar(
-        titleText: 'SUPPORT AGENT',
+        titleText: 'Support Agent',
         showProfile: true,
         onProfileTap: () {
           Navigator.pushAndRemoveUntil(
@@ -99,7 +99,7 @@ class _SupportAgentScreenState extends ConsumerState<SupportAgentScreen> {
               24,
               MediaQuery.paddingOf(context).top + 24,
               24,
-              24,
+              MediaQuery.paddingOf(context).bottom + 36,
             ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

@@ -81,7 +81,7 @@ class _ContactCompanyScreenState extends ConsumerState<ContactCompanyScreen> {
       backgroundColor: colors.backgroundStart,
       bottomNavigationBar: const GlobalBottomNav(),
       appBar: CommonAppBar(
-        titleText: 'SUPPORT REQUEST',
+        titleText: 'Support Request',
         showProfile: true,
         onProfileTap: () {
           Navigator.pushAndRemoveUntil(
@@ -111,7 +111,7 @@ class _ContactCompanyScreenState extends ConsumerState<ContactCompanyScreen> {
               24,
               MediaQuery.paddingOf(context).top + 24,
               24,
-              24,
+              MediaQuery.paddingOf(context).bottom + 36,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

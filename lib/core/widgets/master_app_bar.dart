@@ -328,7 +328,11 @@ class MasterAppBar extends ConsumerWidget implements PreferredSizeWidget {
           ),
           Text(
             displayName,
-            style: const TextStyle(fontSize: 8, color: Colors.white, fontWeight: FontWeight.bold),
+            style: AppFonts.poppins(
+              fontSize: 8,
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ],
       ),

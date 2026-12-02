@@ -158,7 +158,10 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
         margin: const EdgeInsets.all(16),
         content: Text(
           message,
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          style: AppFonts.poppins(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ),
     );
@@ -189,13 +192,16 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        content: const Row(
+        content: Row(
           children: [
-            Icon(Icons.delete_sweep_rounded, color: Colors.redAccent, size: 20),
-            SizedBox(width: 10),
+            const Icon(Icons.delete_sweep_rounded, color: Colors.redAccent, size: 20),
+            const SizedBox(width: 10),
             Text(
               'Clipboard cleared!',
-              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
+              style: AppFonts.poppins(
+                color: Colors.white,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ],
         ),
@@ -220,7 +226,10 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
             Expanded(
               child: Text(
                 message,
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
+                style: AppFonts.poppins(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
             TextButton.icon(
@@ -234,9 +243,9 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
               icon: const Icon(Icons.delete_outline_rounded, size: 16),
-              label: const Text(
+              label: Text(
                 'Delete',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                style: AppFonts.poppins(fontWeight: FontWeight.bold, fontSize: 12),
               ),
             ),
           ],
@@ -1140,11 +1149,19 @@ class _CardQrPageState extends ConsumerState<_CardQrPage> with TickerProviderSta
                 ? Stack(
                     alignment: Alignment.center,
                     children: [
-                      Transform.rotate(
-                        angle: spinProgress * 2 * math.pi,
-                        child: const CustomPaint(
-                          size: Size(19, 19),
-                          painter: _OrbitArcPainter(),
+                      Transform.scale(
+                        scale: activeScale,
+                        child: Container(
+                          width: 19,
+                          height: 19,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.transparent,
+                            border: Border.all(
+                              color: bloodyRed.withValues(alpha: 0.35),
+                              width: 1.4,
+                            ),
+                          ),
                         ),
                       ),
                       Transform.scale(
@@ -1173,18 +1190,11 @@ class _CardQrPageState extends ConsumerState<_CardQrPage> with TickerProviderSta
                     height: 9,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: CarouselDotIndicator.defaultSilver,
+                      color: Colors.transparent,
                       border: Border.all(
-                        color: const Color(0xFF949CA8).withValues(alpha: 0.75),
-                        width: 1.0,
+                        color: const Color(0xFF949CA8).withValues(alpha: 0.85),
+                        width: 1.4,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.14),
-                          blurRadius: 3,
-                          offset: const Offset(0, 1),
-                        ),
-                      ],
                     ),
                   ),
           ),
@@ -1701,38 +1711,4 @@ class _ActionBtn extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// Paints a smooth bloody-red orbital arc rotated continuously around the
-/// active Share Card indicator dot without pauses.
-class _OrbitArcPainter extends CustomPainter {
-  const _OrbitArcPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = (size.shortestSide - 2.2) / 2;
-    final rect = Rect.fromCircle(center: center, radius: radius);
-
-    const sweep = math.pi * 1.45;
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8
-      ..strokeCap = StrokeCap.round
-      ..shader = const SweepGradient(
-        startAngle: 0.0,
-        endAngle: sweep,
-        colors: [
-          Color(0x14C40000),
-          Color(0xFFC40000),
-          Color(0xFFFF2E2E),
-        ],
-        stops: [0.0, 0.7, 1.0],
-      ).createShader(rect);
-
-    canvas.drawArc(rect, 0.0, sweep, false, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _OrbitArcPainter oldDelegate) => false;
 }

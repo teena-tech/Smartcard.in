@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
+import 'package:smartcard_flutter/core/utils/card_actions_helper.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
 import 'package:smartcard_flutter/core/utils/app_haptics.dart';
 import 'package:smartcard_flutter/core/widgets/premium_card_widget.dart';
@@ -232,6 +234,153 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
     );
   }
 
+  Widget _buildCardActionButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    BorderRadius? borderRadius,
+  }) {
+    const actionColor = Color(0xFF1E293B);
+    return Expanded(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: borderRadius,
+          onTap: onTap,
+          child: Center(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: actionColor, size: 15),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: AppFonts.poppins(
+                    color: actionColor,
+                    fontWeight: FontWeight.w500,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionDivider() {
+    return Container(
+      width: 1,
+      height: 18,
+      color: const Color(0xFF64748B).withValues(alpha: 0.32),
+    );
+  }
+
+  Widget _buildCreateNewCardBanner() {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: _handleCreateNewCard,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xFFE2E6EC),
+                Color(0xFFF3F5F8),
+                Color(0xFFD9DEE6),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: AppColors.primaryRed.withValues(alpha: 0.85),
+              width: 1.4,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.12),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color(0xFFFBBF24),
+                      Color(0xFFF59E0B),
+                      Color(0xFFB45309),
+                    ],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFFF59E0B).withValues(alpha: 0.36),
+                      blurRadius: 10,
+                      spreadRadius: 1,
+                    ),
+                  ],
+                ),
+                child: const Center(
+                  child: Icon(
+                    Icons.contact_mail_rounded,
+                    color: Colors.white,
+                    size: 24,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Create New Card',
+                      style: AppFonts.poppins(
+                        color: AppColors.primaryRed,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: 0.2,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Tap to design your new digital business card',
+                      style: AppFonts.poppins(
+                        color: AppColors.primaryRed.withValues(alpha: 0.78),
+                        fontSize: 11.5,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.primaryRed,
+                size: 24,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cardViewModel = ref.read(cardViewModelProvider.notifier);
@@ -262,22 +411,22 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
                         Icon(
                           Icons.credit_card_off_outlined,
                           size: 72,
-                          color: Colors.grey.withValues(alpha: 0.15),
+                          color: Colors.grey.withValues(alpha: 0.25),
                         ),
                         const SizedBox(height: 16),
                         Text(
                           'No Smart Cards Yet',
                           style: AppFonts.poppins(
-                            color: Colors.black,
+                            color: const Color(0xFF1E293B),
                             fontSize: 20,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Tap "CREATE NEW CARD" below to get started.',
+                          'Tap "Create New Card" below to get started.',
                           style: AppFonts.poppins(
-                            color: Colors.grey,
+                            color: const Color(0xFF64748B),
                             fontSize: 14,
                           ),
                           textAlign: TextAlign.center,
@@ -291,38 +440,15 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
                       16,
                       MediaQuery.paddingOf(context).top + 16,
                       16,
-                      16,
+                      MediaQuery.paddingOf(context).bottom + 36,
                     ),
                     itemCount: allCards.length + 1,
                     itemBuilder: (_, index) {
                       // End of list item: Create new card CTA
                       if (index == allCards.length) {
                         return Padding(
-                          padding: const EdgeInsets.only(top: 8.0, bottom: 24.0),
-                          child: SizedBox(
-                            width: double.infinity,
-                            height: 54,
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.red,
-                                foregroundColor: Colors.white,
-                                elevation: 4,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              icon: const AnimatedHeartbeatIcon(),
-                              label: Text(
-                                'CREATE NEW CARD',
-                                style: AppFonts.poppins(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                              onPressed: _handleCreateNewCard,
-                            ),
-                          ),
+                          padding: const EdgeInsets.only(top: 4.0, bottom: 8.0),
+                          child: _buildCreateNewCardBanner(),
                         );
                       }
 
@@ -333,7 +459,7 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
                       final canEditCard = card.isPrimary || isUserPremium;
 
                       return Padding(
-                        padding: const EdgeInsets.only(bottom: 24),
+                        padding: const EdgeInsets.only(bottom: 20),
                         child: GestureDetector(
                           onTap: () {
                             _openCardProfileDetail(card, originalIndex >= 0 ? originalIndex : index);
@@ -351,160 +477,92 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
                                     ? null
                                     : Row(
                                         children: [
-                                          // ── Details Button ─────────────────────
-                                          Expanded(
-                                            child: Material(
-                                              color: Colors.transparent,
-                                              child: InkWell(
-                                                borderRadius: const BorderRadius.only(bottomLeft: Radius.circular(20)),
-                                                onTap: () {
-                                                  _openCardProfileDetail(card, originalIndex >= 0 ? originalIndex : index);
-                                                },
-                                                child: Center(
-                                                  child: Row(
-                                                    mainAxisAlignment: MainAxisAlignment.center,
-                                                    children: [
-                                                      Icon(
-                                                        card.isOrganization
-                                                            ? Icons.lock_outline_rounded
-                                                            : Icons.assignment_outlined,
-                                                        color: Colors.white,
-                                                        size: 15,
-                                                      ),
-                                                      const SizedBox(width: 4),
-                                                      Text(
-                                                        card.isOrganization ? 'Details' : 'Details',
-                                                        style: AppFonts.poppins(
-                                                          color: Colors.white,
-                                                          fontWeight: FontWeight.bold,
-                                                          fontSize: 12,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ),
+                                          _buildCardActionButton(
+                                            icon: card.isOrganization
+                                                ? Icons.lock_outline_rounded
+                                                : Icons.assignment_outlined,
+                                            label: 'Details',
+                                            borderRadius: const BorderRadius.only(
+                                              bottomLeft: Radius.circular(19),
                                             ),
+                                            onTap: () {
+                                              _openCardProfileDetail(
+                                                card,
+                                                originalIndex >= 0 ? originalIndex : index,
+                                              );
+                                            },
                                           ),
-                                          // Divider
-                                          Container(
-                                            width: 1,
-                                            height: 18,
-                                            color: Colors.white.withValues(alpha: 0.2),
-                                          ),
-                                          // ── Customize Button ───────────────────
-                                          Expanded(
-                                            child: Material(
-                                              color: Colors.transparent,
-                                              child: InkWell(
-                                                onTap: () async {
-                                                  if (card.isOrganization) {
-                                                    // Organization card: Show non-editable preview!
-                                                    _showOrganizationNonEditablePreview(context, card);
-                                                  } else {
-                                                    // Personal card: Standard editable customize
-                                                    cardViewModel.setCurrentIndex(originalIndex >= 0 ? originalIndex : index);
-                                                    if (context.mounted) {
-                                                      await Navigator.push(
-                                                        context,
-                                                        CardExpansionPageRoute(
-                                                          page: const CustomizeMenuScreen(),
-                                                        ),
-                                                      );
-                                                      if (!context.mounted) return;
-                                                      final authVm = ref.read(authViewModelProvider.notifier);
-                                                      if (authVm.currentUser?.id != null) {
-                                                        final userModel = authVm.currentUser!;
-                                                        cardViewModel.fetchCards(
-                                                          userModel.id!,
-                                                          fallbackName: userModel.displayName,
-                                                          fallbackPhone: userModel.phone ?? '',
-                                                          fallbackEmail: userModel.email,
-                                                        );
-                                                      }
-                                                    }
+                                          _buildActionDivider(),
+                                          _buildCardActionButton(
+                                            icon: card.isOrganization
+                                                ? Icons.visibility_outlined
+                                                : Icons.palette_rounded,
+                                            label: 'Customize',
+                                            onTap: () async {
+                                              if (card.isOrganization) {
+                                                _showOrganizationNonEditablePreview(context, card);
+                                              } else {
+                                                cardViewModel.setCurrentIndex(
+                                                  originalIndex >= 0 ? originalIndex : index,
+                                                );
+                                                if (context.mounted) {
+                                                  await Navigator.push(
+                                                    context,
+                                                    CardExpansionPageRoute(
+                                                      page: const CustomizeMenuScreen(),
+                                                    ),
+                                                  );
+                                                  if (!context.mounted) return;
+                                                  final authVm = ref.read(authViewModelProvider.notifier);
+                                                  if (authVm.currentUser?.id != null) {
+                                                    final userModel = authVm.currentUser!;
+                                                    cardViewModel.fetchCards(
+                                                      userModel.id!,
+                                                      fallbackName: userModel.displayName,
+                                                      fallbackPhone: userModel.phone ?? '',
+                                                      fallbackEmail: userModel.email,
+                                                    );
                                                   }
-                                                },
-                                                child: Center(
-                                                  child: Row(
-                                                    mainAxisAlignment: MainAxisAlignment.center,
-                                                    children: [
-                                                      Icon(
-                                                        card.isOrganization
-                                                            ? Icons.visibility_outlined
-                                                            : Icons.palette,
-                                                        color: Colors.white,
-                                                        size: 15,
-                                                      ),
-                                                      const SizedBox(width: 4),
-                                                      Text(
-                                                        'Customize',
-                                                        style: AppFonts.poppins(
-                                                          color: Colors.white,
-                                                          fontWeight: FontWeight.bold,
-                                                          fontSize: 12,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ),
+                                                }
+                                              }
+                                            },
+                                          ),
+                                          _buildActionDivider(),
+                                          _buildCardActionButton(
+                                            icon: Icons.remove_red_eye_rounded,
+                                            label: 'Preview',
+                                            borderRadius: const BorderRadius.only(
+                                              bottomRight: Radius.circular(19),
                                             ),
-                                          ),
-                                          // Divider
-                                          Container(
-                                            width: 1,
-                                            height: 18,
-                                            color: Colors.white.withValues(alpha: 0.2),
-                                          ),
-                                          // ── Preview Button ─────────────────────
-                                          Expanded(
-                                            child: Material(
-                                              color: Colors.transparent,
-                                              child: InkWell(
-                                                borderRadius: const BorderRadius.only(bottomRight: Radius.circular(20)),
-                                                onTap: () async {
-                                                  cardViewModel.setCurrentIndex(originalIndex >= 0 ? originalIndex : index);
-                                                  ref.read(profileViewModelProvider.notifier).incrementCardViews(card.accountUserId.toString());
-                                                  String liveLink = card.profileUrl ?? 'https://thesmartcards.in/profile/${card.workProfileId}';
-                                                  final dbQr = card.qrCode ?? '';
-                                                  if (dbQr.isNotEmpty) {
-                                                    try {
-                                                      final dbUri = Uri.parse(dbQr);
-                                                      final scVal = dbUri.queryParameters['sc'];
-                                                      if (scVal != null && scVal.isNotEmpty) {
-                                                        liveLink = 'https://thesmartcards.in/?sc=$scVal';
-                                                      } else if (dbQr.startsWith('http://') || dbQr.startsWith('https://')) {
-                                                        liveLink = dbQr;
-                                                      }
-                                                    } catch (_) {}
+                                            onTap: () async {
+                                              cardViewModel.setCurrentIndex(
+                                                originalIndex >= 0 ? originalIndex : index,
+                                              );
+                                              ref.read(profileViewModelProvider.notifier).incrementCardViews(
+                                                    card.accountUserId.toString(),
+                                                  );
+                                              String liveLink = card.profileUrl ??
+                                                  'https://thesmartcards.in/profile/${card.workProfileId}';
+                                              final dbQr = card.qrCode ?? '';
+                                              if (dbQr.isNotEmpty) {
+                                                try {
+                                                  final dbUri = Uri.parse(dbQr);
+                                                  final scVal = dbUri.queryParameters['sc'];
+                                                  if (scVal != null && scVal.isNotEmpty) {
+                                                    liveLink = 'https://thesmartcards.in/?sc=$scVal';
+                                                  } else if (dbQr.startsWith('http://') ||
+                                                      dbQr.startsWith('https://')) {
+                                                    liveLink = dbQr;
                                                   }
-                                                  try {
-                                                    final uri = Uri.parse(liveLink);
-                                                    if (await canLaunchUrl(uri)) {
-                                                      await launchUrl(uri, mode: LaunchMode.externalApplication);
-                                                    }
-                                                  } catch (_) {}
-                                                },
-                                                child: Center(
-                                                  child: Row(
-                                                    mainAxisAlignment: MainAxisAlignment.center,
-                                                    children: [
-                                                      const Icon(Icons.remove_red_eye, color: Colors.white, size: 15),
-                                                      const SizedBox(width: 4),
-                                                      Text(
-                                                        'Preview',
-                                                        style: AppFonts.poppins(
-                                                          color: Colors.white,
-                                                          fontWeight: FontWeight.bold,
-                                                          fontSize: 12,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
+                                                } catch (_) {}
+                                              }
+                                              try {
+                                                final uri = Uri.parse(liveLink);
+                                                if (await canLaunchUrl(uri)) {
+                                                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                                                }
+                                              } catch (_) {}
+                                            },
                                           ),
                                         ],
                                       ),
@@ -512,51 +570,13 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
 
                               // Central Unsuspend Button or Premium Upgrade Badge
                               if (card.isSuspended)
-                                ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.white,
-                                    foregroundColor: Colors.black87,
-                                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
-                                    elevation: 8,
+                                UnsuspendCardButton(
+                                  onPressed: () => CardActionsHelper.confirmAndToggleSuspension(
+                                    context,
+                                    ref,
+                                    card: card,
+                                    cardIndex: originalIndex >= 0 ? originalIndex : index,
                                   ),
-                                  icon: const Icon(Icons.play_circle_fill, color: Colors.green),
-                                  label: Text(
-                                    'UNSUSPEND CARD',
-                                    style: AppFonts.poppins(fontWeight: FontWeight.bold),
-                                  ),
-                                  onPressed: () {
-                                    showDialog(
-                                      context: context,
-                                      builder: (ctx) => AlertDialog(
-                                        title: Text('Unsuspend Card', style: AppFonts.poppins(fontWeight: FontWeight.bold)),
-                                        content: Text(
-                                          'Are you sure you want to unsuspend this card? It will become active again.',
-                                          style: AppFonts.poppins(),
-                                        ),
-                                        actions: [
-                                          TextButton(
-                                            onPressed: () => Navigator.pop(ctx),
-                                            child: const Text('Cancel'),
-                                          ),
-                                          ElevatedButton(
-                                            onPressed: () async {
-                                              Navigator.pop(ctx);
-                                              await cardViewModel.toggleSuspensionForCardIndex(
-                                                originalIndex >= 0 ? originalIndex : index,
-                                              );
-                                            },
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: Colors.green,
-                                              foregroundColor: Colors.white,
-                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                            ),
-                                            child: const Text('Unsuspend'),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                  },
                                 )
                               else if (!canEditCard && !card.isOrganization)
                                 Container(
@@ -591,31 +611,13 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
           ),
           if (allCards.isEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 45),
-              child: SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red,
-                    foregroundColor: Colors.white,
-                    elevation: 4,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  icon: const AnimatedHeartbeatIcon(),
-                  label: Text(
-                    'CREATE NEW CARD',
-                    style: AppFonts.poppins(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  onPressed: _handleCreateNewCard,
-                ),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                0,
+                16,
+                MediaQuery.paddingOf(context).bottom + 36,
               ),
+              child: _buildCreateNewCardBanner(),
             ),
         ],
       ),

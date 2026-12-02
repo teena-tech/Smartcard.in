@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
+import 'package:smartcard_flutter/core/utils/card_actions_helper.dart';
 import 'package:smartcard_flutter/core/widgets/global_bottom_nav.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
 import 'package:smartcard_flutter/core/widgets/premium_card_widget.dart';
@@ -344,14 +345,26 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
               // 2. Greeting Block
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                child: Text(
-                  'Hello, ${(profile?.displayName.isNotEmpty == true ? profile!.displayName : (ref.watch(authViewModelProvider).currentUser?.displayName.isNotEmpty == true ? ref.watch(authViewModelProvider).currentUser!.displayName : 'Teena Davis'))}',
-                  style: AppFonts.poppins(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.3,
-                    color: const Color(0xFF1E293B),
-                  ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Hello, ${(profile?.displayName.isNotEmpty == true ? profile!.displayName : (ref.watch(authViewModelProvider).currentUser?.displayName.isNotEmpty == true ? ref.watch(authViewModelProvider).currentUser!.displayName : 'Teena Davis'))}',
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                        style: AppFonts.poppins(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w300,
+                          fontStyle: FontStyle.italic,
+                          letterSpacing: -0.3,
+                          color: colors.text,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const _WavingHandIcon(),
+                  ],
                 ),
               ),
               const SizedBox(height: 16),
@@ -463,13 +476,36 @@ class _HomeBodyState extends ConsumerState<_HomeBody> {
                         itemBuilder: (context, realIndex, virtualIndex) {
                           final card = cardViewModel.cards[realIndex];
                           void handleCardTap() {
+                            if (card.isSuspended) {
+                              CardActionsHelper.confirmAndToggleSuspension(
+                                context,
+                                ref,
+                                card: card,
+                                cardIndex: realIndex,
+                              );
+                              return;
+                            }
                             ref.read(profileViewModelProvider.notifier).incrementCardViews(card.accountUserId.toString());
                             ref.read(cardViewModelProvider.notifier).setCurrentIndex(realIndex);
                             ref.read(dashboardViewModelProvider.notifier).setIndex(9); // Navigate to Shared Card Screen
                           }
-                          return PremiumCardWidget(
-                            card: card,
-                            onTap: handleCardTap,
+                          return Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              PremiumCardWidget(
+                                card: card,
+                                onTap: handleCardTap,
+                              ),
+                              if (card.isSuspended)
+                                UnsuspendCardButton(
+                                  onPressed: () => CardActionsHelper.confirmAndToggleSuspension(
+                                    context,
+                                    ref,
+                                    card: card,
+                                    cardIndex: realIndex,
+                                  ),
+                                ),
+                            ],
                           );
                         },
                       ),
@@ -888,6 +924,62 @@ class _QuickActionCardState extends State<_QuickActionCard>
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Animated waving hand icon rendered next to the Home screen greeting.
+class _WavingHandIcon extends StatefulWidget {
+  const _WavingHandIcon();
+
+  @override
+  State<_WavingHandIcon> createState() => _WavingHandIconState();
+}
+
+class _WavingHandIconState extends State<_WavingHandIcon>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _rotation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    )..repeat();
+
+    _rotation = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0.0, end: 0.30), weight: 12),
+      TweenSequenceItem(tween: Tween(begin: 0.30, end: -0.20), weight: 14),
+      TweenSequenceItem(tween: Tween(begin: -0.20, end: 0.28), weight: 14),
+      TweenSequenceItem(tween: Tween(begin: 0.28, end: -0.15), weight: 12),
+      TweenSequenceItem(tween: Tween(begin: -0.15, end: 0.0), weight: 12),
+      TweenSequenceItem(tween: ConstantTween(0.0), weight: 36),
+    ]).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _rotation,
+      builder: (context, child) {
+        return Transform.rotate(
+          angle: _rotation.value,
+          alignment: const Alignment(0.55, 0.75),
+          child: child,
+        );
+      },
+      child: const Text(
+        '👋',
+        style: TextStyle(fontSize: 22, height: 1.0),
       ),
     );
   }

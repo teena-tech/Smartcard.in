@@ -186,25 +186,28 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           backgroundColor: AppColors.primaryRed,
           content: Row(
             children: [
-              Icon(
+              const Icon(
                 Icons.check_circle_outline,
                 color: Colors.white,
                 size: 20,
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'Contact saved successfully!',
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                  style: AppFonts.poppins(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],
           ),
-          duration: Duration(seconds: 2),
+          duration: const Duration(seconds: 2),
         ),
       );
 

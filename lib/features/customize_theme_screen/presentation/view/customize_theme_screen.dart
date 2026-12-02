@@ -580,18 +580,18 @@ class _CustomizeThemeScreenState extends ConsumerState<CustomizeThemeScreen> wit
                                                 )
                                               ],
                                             ),
-                                            child: const Row(
+                                            child: Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                Icon(
+                                                const Icon(
                                                   Icons.lock,
                                                   color: Colors.amber,
                                                   size: 16,
                                                 ),
-                                                SizedBox(width: 4),
+                                                const SizedBox(width: 4),
                                                 Text(
                                                   'PREMIUM',
-                                                  style: TextStyle(
+                                                  style: AppFonts.poppins(
                                                     color: Colors.white,
                                                     fontWeight: FontWeight.bold,
                                                     fontSize: 11,

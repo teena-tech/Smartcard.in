@@ -333,7 +333,7 @@ class AboutScreen extends ConsumerWidget {
           24.0,
           MediaQuery.paddingOf(context).top + 24.0,
           24.0,
-          24.0,
+          MediaQuery.paddingOf(context).bottom + 48.0,
         ),
         child: Column(
           children: [

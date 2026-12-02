@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 
 enum ContactPermissionState {
   granted,
@@ -87,14 +88,14 @@ class PermissionHelper {
             Expanded(
               child: Text(
                 title,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                style: AppFonts.poppins(fontWeight: FontWeight.bold, fontSize: 18),
               ),
             ),
           ],
         ),
         content: Text(
           message,
-          style: TextStyle(
+          style: AppFonts.poppins(
             color: Theme.of(ctx).colorScheme.onSurface.withAlpha(200),
             fontSize: 14,
             height: 1.4,

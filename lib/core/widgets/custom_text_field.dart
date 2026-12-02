@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 
 class CustomTextField extends StatelessWidget {
   final TextEditingController controller;
@@ -64,7 +65,7 @@ class CustomTextField extends StatelessWidget {
         labelWidget ??
             Text(
               label,
-              style: TextStyle(
+              style: AppFonts.poppins(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: Theme.of(context).colorScheme.onSurface.withAlpha(200),
@@ -88,7 +89,7 @@ class CustomTextField extends StatelessWidget {
           readOnly: readOnly,
           enabled: enabled,
           onTap: onTap,
-          style: TextStyle(
+          style: AppFonts.poppins(
             fontSize: 15,
             color: Theme.of(context).colorScheme.onSurface,
           ),

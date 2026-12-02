@@ -487,18 +487,18 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                               borderRadius: BorderRadius.circular(16),
                             ),
                             alignment: Alignment.centerRight,
-                            child: const Row(
+                            child: Row(
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [
                                 Text(
                                   'Remove',
-                                  style: TextStyle(
+                                  style: AppFonts.poppins(
                                     color: Colors.white,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                                SizedBox(width: 8),
-                                Icon(Icons.person_remove_rounded, color: Colors.white),
+                                const SizedBox(width: 8),
+                                const Icon(Icons.person_remove_rounded, color: Colors.white),
                               ],
                             ),
                           ),

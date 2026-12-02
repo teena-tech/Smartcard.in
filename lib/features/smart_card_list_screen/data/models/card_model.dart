@@ -1,6 +1,15 @@
 import 'dart:convert';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/video_item.dart';
 
+/// Parses heterogeneous backend suspension flags (`1`, `'1'`, `true`, `'true'`, `'suspended'`).
+bool parseCardSuspendedFlag(dynamic raw) {
+  if (raw == null) return false;
+  if (raw is bool) return raw;
+  if (raw is num) return raw != 0;
+  final text = raw.toString().trim().toLowerCase();
+  return text == '1' || text == 'true' || text == 'suspended';
+}
+
 class CardModel {
   final int userId; // matches card.user_id (which is work_profile_id)
   final int cardId;
@@ -147,7 +156,13 @@ class CardModel {
       bgImageColor: json['bg_image_color']?.toString(),
       opacity: json['opacity']?.toString(),
       profileImageName: json['profile_image']?.toString() ?? json['image']?.toString(),
-      isSuspended: json['is_suspended'] == 1 || json['is_suspended'] == true || json['is_suspended'] == '1',
+      isSuspended: parseCardSuspendedFlag(
+        json['is_suspended'] ??
+            json['suspended'] ??
+            (json['status']?.toString().trim().toLowerCase() == 'suspended'
+                ? true
+                : null),
+      ),
       isOrganization: isOrg,
       profileUrl: json['profile_url']?.toString(),
     );
@@ -296,6 +311,7 @@ class CardProfileDetails {
   String companyLogoName;
   String qrLink;
   bool isSuspended;
+  bool hasExplicitSuspension;
 
   CardProfileDetails({
     this.firstName = '',
@@ -337,6 +353,7 @@ class CardProfileDetails {
     this.companyLogoName = '',
     this.qrLink = '',
     this.isSuspended = false,
+    this.hasExplicitSuspension = false,
   }) : videos = videos ??
             youtubeLinks
                 .where((l) => l.trim().isNotEmpty)
@@ -432,6 +449,19 @@ class CardProfileDetails {
       return '';
     }
 
+    final dynamic workSuspendedRaw = work['is_suspended'] ??
+        work['suspended'] ??
+        (work['status']?.toString().trim().toLowerCase() == 'suspended'
+            ? true
+            : (work['status']?.toString().trim().toLowerCase() == 'active'
+                ? false
+                : null));
+    final dynamic rootSuspendedRaw = json['is_suspended'] ?? json['suspended'];
+    final dynamic primaryUserSuspendedRaw =
+        work.isEmpty ? (user['is_suspended'] ?? user['suspended']) : null;
+    final dynamic effectiveSuspendedRaw =
+        workSuspendedRaw ?? rootSuspendedRaw ?? primaryUserSuspendedRaw;
+
     return CardProfileDetails(
       firstName: user['first_name']?.toString() ?? '',
       lastName: user['last_name']?.toString() ?? '',
@@ -491,7 +521,8 @@ class CardProfileDetails {
         work['company_logo'],
       ]),
       qrLink: work['qr_code']?.toString() ?? user['qr_code']?.toString() ?? '',
-      isSuspended: work['is_suspended'] == 1 || work['is_suspended'] == true || work['is_suspended'] == '1',
+      isSuspended: parseCardSuspendedFlag(effectiveSuspendedRaw),
+      hasExplicitSuspension: effectiveSuspendedRaw != null,
     );
   }
 
@@ -535,6 +566,7 @@ class CardProfileDetails {
       companyLogoName: companyLogoName,
       qrLink: qrLink,
       isSuspended: isSuspended,
+      hasExplicitSuspension: hasExplicitSuspension,
     );
   }
 }

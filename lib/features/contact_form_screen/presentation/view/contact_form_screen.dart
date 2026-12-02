@@ -856,8 +856,11 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
               child: Icon(Icons.person_search_rounded, color: Colors.orange.shade700, size: 22),
             ),
             const SizedBox(width: 12),
-            const Expanded(
-              child: Text('Contact Already Exists', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            Expanded(
+              child: Text(
+                'Contact Already Exists',
+                style: AppFonts.poppins(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         ),
@@ -867,19 +870,30 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
           children: [
             Text(
               '"${existing.name}" already exists with a matching phone or email.',
-              style: const TextStyle(fontSize: 14, color: Color(0xFF64748B)),
+              style: AppFonts.poppins(fontSize: 14, color: const Color(0xFF64748B)),
             ),
             if (incoming.phone.isNotEmpty) ...[
               const SizedBox(height: 10),
               Row(children: [
                 const Icon(Icons.phone_rounded, size: 14, color: Color(0xFF9CA3AF)),
                 const SizedBox(width: 6),
-                Flexible(child: Text(incoming.phone, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+                Flexible(
+                  child: Text(
+                    incoming.phone,
+                    style: AppFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
               ]),
             ],
             const SizedBox(height: 14),
-            const Text('What would you like to do?',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF374151))),
+            Text(
+              'What would you like to do?',
+              style: AppFonts.poppins(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: const Color(0xFF374151),
+              ),
+            ),
           ],
         ),
         actions: [
@@ -1620,7 +1634,7 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
                                 });
                               },
                               selectedColor: AppColors.primary,
-                              labelStyle: TextStyle(
+                              labelStyle: AppFonts.poppins(
                                 color: isSelected ? Colors.white : null,
                                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                               ),
@@ -1633,9 +1647,9 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
                           padding: const EdgeInsets.only(right: 4.0),
                           child: ActionChip(
                             avatar: const Icon(Icons.add_rounded, size: 16, color: AppColors.primary),
-                            label: const Text(
+                            label: Text(
                               'New Group',
-                              style: TextStyle(
+                              style: AppFonts.poppins(
                                 color: AppColors.primary,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -1709,7 +1723,7 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
                             labelWidget: isLockedPhone
                                 ? Text(
                                     '${phone.label} Phone (Locked)',
-                                    style: TextStyle(
+                                    style: AppFonts.poppins(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
                                       color: theme.colorScheme.onSurface.withAlpha(200),
@@ -1743,7 +1757,7 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
                                       children: [
                                         Text(
                                           '${phone.label} Phone',
-                                          style: TextStyle(
+                                          style: AppFonts.poppins(
                                             fontSize: 13,
                                             fontWeight: FontWeight.w600,
                                             color: theme.colorScheme.onSurface.withAlpha(200),
@@ -1847,7 +1861,7 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
                                 children: [
                                   Text(
                                     '${email.label} Email',
-                                    style: TextStyle(
+                                    style: AppFonts.poppins(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
                                       color: theme.colorScheme.onSurface.withAlpha(200),
@@ -1947,7 +1961,7 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
                                 children: [
                                   Text(
                                     '${web.label} URL',
-                                    style: TextStyle(
+                                    style: AppFonts.poppins(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
                                       color: theme.colorScheme.onSurface.withAlpha(200),
@@ -2048,7 +2062,7 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
                                 children: [
                                   Text(
                                     '${addr.label} Address',
-                                    style: TextStyle(
+                                    style: AppFonts.poppins(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
                                       color: theme.colorScheme.onSurface.withAlpha(200),
@@ -2140,7 +2154,7 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
                             children: [
                               Text(
                                 'Company ${index + 2}',
-                                style: TextStyle(
+                                style: AppFonts.poppins(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                   color: theme.colorScheme.onSurface.withAlpha(200),

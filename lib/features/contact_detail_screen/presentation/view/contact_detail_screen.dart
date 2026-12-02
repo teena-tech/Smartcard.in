@@ -1711,7 +1711,7 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
                                               displayContact.corporateGroup?.isNotEmpty == true
                                                   ? displayContact.corporateGroup!
                                                   : 'Corporate',
-                                              style: TextStyle(
+                                              style: AppFonts.poppins(
                                                 fontSize: 10,
                                                 fontWeight: FontWeight.bold,
                                                 color: displayContact.corporateGroup == 'Client'

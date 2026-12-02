@@ -86,7 +86,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           20.0,
           MediaQuery.paddingOf(context).top + 16.0,
           20.0,
-          16.0,
+          MediaQuery.paddingOf(context).bottom + 36.0,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

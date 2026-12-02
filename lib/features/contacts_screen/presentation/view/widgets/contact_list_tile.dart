@@ -658,7 +658,7 @@ class ContactListTile extends ConsumerWidget {
                                   const SizedBox(width: 3),
                                   Text(
                                     contact.corporateGroup?.isNotEmpty == true ? contact.corporateGroup! : 'Corporate',
-                                    style: TextStyle(
+                                    style: AppFonts.poppins(
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.bold,
                                       color: contact.corporateGroup == 'Client'

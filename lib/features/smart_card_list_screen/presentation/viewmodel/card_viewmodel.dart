@@ -62,7 +62,9 @@ class CardState {
 
   bool get isSaving => isBusy;
   bool get canSetSelectedAsPrimary => currentCard != null && !currentCard!.isPrimary;
-  bool get canDeleteSelectedCard => cards.length > 1 && !isPrimaryCardSelected;
+  bool canDeleteCard(CardModel? card) =>
+      card != null && !card.isOrganization && cards.length > 1 && !card.isPrimary;
+  bool get canDeleteSelectedCard => canDeleteCard(currentCard);
   bool get isPrimaryCardSelected => currentCard?.isPrimary ?? false;
   bool get isSuspended => currentCard?.isSuspended ?? false;
   String get userId {
@@ -128,6 +130,8 @@ class CardViewModel extends Notifier<CardState> {
   String _fallbackPhone = '';
   String? _fallbackEmail;
   String _activeUserId = '';
+  String _overrideUserId = '';
+  final Map<int, bool> _suspendedOverrides = {};
 
   List<CardModel> get cards => _cards;
   int get currentIndex => _currentIndex;
@@ -169,6 +173,7 @@ class CardViewModel extends Notifier<CardState> {
 
     _isLoading = true;
     _errorMessage = null;
+    final suspendedOverrides = await _loadSuspendedOverrides(userId);
     if (_cards.isEmpty && userId.isNotEmpty) {
       final cachedCards = await _loadCachedCards(userId);
       if (cachedCards != null && cachedCards.isNotEmpty) {
@@ -261,6 +266,13 @@ class CardViewModel extends Notifier<CardState> {
               templateKey: templateKey,
             );
           }
+          final bool serverSuspended =
+              (details != null && details.hasExplicitSuspension)
+                  ? (details.isSuspended || card.isSuspended)
+                  : card.isSuspended;
+          final bool resolvedSuspended =
+              suspendedOverrides[card.workProfileId] ?? serverSuspended;
+          updatedCard = updatedCard.copyWith(isSuspended: resolvedSuspended);
           return updatedCard;
         }).toList();
 
@@ -271,6 +283,9 @@ class CardViewModel extends Notifier<CardState> {
         final safeIdx = _currentIndex.clamp(0, _cards.length - 1);
         _currentIndex = safeIdx;
         await _loadDetailedProfile(_cards[safeIdx]);
+        if (_selectedCardDetails != null) {
+          _selectedCardDetails!.isSuspended = _cards[safeIdx].isSuspended;
+        }
 
         // Keep AvatarSyncNotifier aware of primary card image when not explicitly cleared
         final primaryImg = primaryCard?.profileImageName?.trim() ?? '';
@@ -500,7 +515,9 @@ class CardViewModel extends Notifier<CardState> {
   // --- STUBS for Manage Cards Screen (Ported from legacy UI) ---
   bool get isSaving => _isBusy;
   bool get canSetSelectedAsPrimary => currentCard != null && !currentCard!.isPrimary;
-  bool get canDeleteSelectedCard => _cards.length > 1 && !isPrimaryCardSelected;
+  bool canDeleteCard(CardModel? card) =>
+      card != null && !card.isOrganization && _cards.length > 1 && !card.isPrimary;
+  bool get canDeleteSelectedCard => canDeleteCard(currentCard);
   bool get isPrimaryCardSelected => currentCard?.isPrimary ?? false;
   bool get isSuspended => currentCard?.isSuspended ?? false;
   String get userId {
@@ -631,11 +648,24 @@ class CardViewModel extends Notifier<CardState> {
         };
 
         try {
-          await _userRepository.createUserAdditionalCard(activeUserIdStr, newCardPayload);
+          final createdRes = await _userRepository.createUserAdditionalCard(
+            activeUserIdStr,
+            newCardPayload,
+          );
           _successMessage = 'New card created successfully!';
           await fetchCards(activeUserIdStr);
           if (_cards.isNotEmpty) {
-            _currentIndex = _cards.length - 1;
+            final createdWpId = _extractCreatedWorkProfileId(createdRes);
+            final createdIdx = createdWpId != null
+                ? _cards.indexWhere(
+                    (c) => c.workProfileId == createdWpId || c.cardId == createdWpId,
+                  )
+                : -1;
+            _currentIndex = createdIdx >= 0 ? createdIdx : _cards.length - 1;
+            await _loadDetailedProfile(_cards[_currentIndex]);
+            if (_selectedCardDetails != null) {
+              _selectedCardDetails!.isSuspended = _cards[_currentIndex].isSuspended;
+            }
           }
         } catch (apiErr) {
           debugPrint('Backend sync note: $apiErr');
@@ -757,22 +787,92 @@ class CardViewModel extends Notifier<CardState> {
     }
   }
 
-  Future<void> handleDeleteCard() async {
-    if (currentCard == null) return;
+  Future<bool> deleteCardAtIndex(int index) async {
+    if (index < 0 || index >= _cards.length) return false;
+    final targetCard = _cards[index];
+    if (!canDeleteCard(targetCard)) return false;
+
     _isBusy = true;
     _errorMessage = null;
     _notify();
     try {
-      await _userRepository.deleteUserAdditionalCard(userId, currentCard!.cardId, {});
+      final ownerId = targetCard.accountUserId > 0
+          ? targetCard.accountUserId.toString()
+          : userId;
+      final storageUid = _activeUserId.isNotEmpty ? _activeUserId : ownerId;
+      await _userRepository.deleteUserAdditionalCard(
+        ownerId,
+        targetCard.cardId,
+        {},
+      );
+      if (targetCard.workProfileId > 0) {
+        await _removeSuspendedOverride(storageUid, targetCard.workProfileId);
+      }
       _successMessage = 'Card deleted successfully!';
       _currentIndex = 0;
-      await fetchCards(userId);
+      await fetchCards(storageUid);
       if (_cards.isNotEmpty) {
         _currentIndex = 0;
         await _loadDetailedProfile(_cards[0]);
+        if (_selectedCardDetails != null) {
+          _selectedCardDetails!.isSuspended = _cards[0].isSuspended;
+        }
       }
+      return true;
     } catch (e) {
       _errorMessage = 'Failed to delete card: $e';
+      return false;
+    } finally {
+      _isBusy = false;
+      _notify();
+    }
+  }
+
+  Future<bool> handleDeleteCard() async {
+    if (currentCard == null) return false;
+    return deleteCardAtIndex(_currentIndex);
+  }
+
+  Future<void> _toggleSuspensionAtIndex(int index) async {
+    if (index < 0 || index >= _cards.length) return;
+    final targetCard = _cards[index];
+    _isBusy = true;
+    _errorMessage = null;
+    _notify();
+    try {
+      final newSuspendedState = !targetCard.isSuspended;
+      final ownerId = targetCard.accountUserId > 0
+          ? targetCard.accountUserId.toString()
+          : userId;
+      final storageUid = _activeUserId.isNotEmpty ? _activeUserId : ownerId;
+      await _userRepository.updateCardProfileDetails(
+        ownerId,
+        {'is_suspended': newSuspendedState ? 1 : 0},
+        workProfileId: targetCard.workProfileId,
+      );
+
+      if (targetCard.workProfileId > 0) {
+        await _saveSuspendedOverride(
+          storageUid,
+          targetCard.workProfileId,
+          newSuspendedState,
+        );
+      }
+
+      final updatedCard = targetCard.copyWith(isSuspended: newSuspendedState);
+      _cards[index] = updatedCard;
+      if (_currentIndex == index && _selectedCardDetails != null) {
+        _selectedCardDetails!.isSuspended = newSuspendedState;
+      }
+      if (storageUid.isNotEmpty && _cards.isNotEmpty) {
+        await _cacheCardsLocally(storageUid, _cards);
+      }
+
+      _successMessage = newSuspendedState
+          ? 'Card suspended successfully!'
+          : 'Card reactivated successfully!';
+    } catch (e) {
+      _errorMessage = 'Failed to toggle suspension: $e';
     } finally {
       _isBusy = false;
       _notify();
@@ -781,60 +881,11 @@ class CardViewModel extends Notifier<CardState> {
 
   Future<void> handleToggleSuspension() async {
     if (currentCard == null) return;
-    _isBusy = true;
-    _errorMessage = null;
-    _notify();
-    try {
-      final newSuspendedState = !isSuspended;
-      await _userRepository.updateCardProfileDetails(
-        userId,
-        {'is_suspended': newSuspendedState ? 1 : 0},
-        workProfileId: currentCard!.workProfileId,
-      );
-      
-      // Update local state without fetching all cards to be fast
-      final updatedCard = currentCard!.copyWith(isSuspended: newSuspendedState);
-      _cards[_currentIndex] = updatedCard;
-      if (_selectedCardDetails != null) {
-        _selectedCardDetails!.isSuspended = newSuspendedState;
-      }
-      
-      _successMessage = newSuspendedState ? 'Card suspended successfully!' : 'Card reactivated successfully!';
-    } catch (e) {
-      _errorMessage = 'Failed to toggle suspension: $e';
-    } finally {
-      _isBusy = false;
-      _notify();
-    }
+    await _toggleSuspensionAtIndex(_currentIndex);
   }
 
   Future<void> toggleSuspensionForCardIndex(int index) async {
-    if (index < 0 || index >= _cards.length) return;
-    final targetCard = _cards[index];
-    _isBusy = true;
-    _errorMessage = null;
-    _notify();
-    try {
-      final newSuspendedState = !targetCard.isSuspended;
-      await _userRepository.updateCardProfileDetails(
-        userId,
-        {'is_suspended': newSuspendedState ? 1 : 0},
-        workProfileId: targetCard.workProfileId,
-      );
-
-      final updatedCard = targetCard.copyWith(isSuspended: newSuspendedState);
-      _cards[index] = updatedCard;
-      if (_currentIndex == index && _selectedCardDetails != null) {
-        _selectedCardDetails!.isSuspended = newSuspendedState;
-      }
-
-      _successMessage = newSuspendedState ? 'Card suspended successfully!' : 'Card reactivated successfully!';
-    } catch (e) {
-      _errorMessage = 'Failed to toggle suspension: $e';
-    } finally {
-      _isBusy = false;
-      _notify();
-    }
+    await _toggleSuspensionAtIndex(index);
   }
 
   void clearProfileImage() {
@@ -1598,6 +1649,97 @@ class CardViewModel extends Notifier<CardState> {
   }
 
   // --- Cards, Gallery & Video Collection Local Persistence ---
+
+  int? _extractCreatedWorkProfileId(Map<String, dynamic>? response) {
+    if (response == null) return null;
+    final data = response['data'] is Map ? response['data'] as Map : response;
+    final cardMap = data['additional_card'] is Map
+        ? data['additional_card'] as Map
+        : (data['card'] is Map ? data['card'] as Map : null);
+    if (cardMap == null) return null;
+    final rawId =
+        cardMap['work_profile_id'] ?? cardMap['card_id'] ?? cardMap['id'];
+    if (rawId is int) return rawId;
+    if (rawId is num) return rawId.toInt();
+    return rawId != null ? int.tryParse(rawId.toString()) : null;
+  }
+
+  String _suspendedCacheKey(String uid) => 'card_suspended_map_$uid';
+
+  Future<Map<int, bool>> _loadSuspendedOverrides(String uid) async {
+    if (uid.isEmpty) return const {};
+    if (_overrideUserId != uid) {
+      _overrideUserId = uid;
+      _suspendedOverrides.clear();
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_suspendedCacheKey(uid));
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          decoded.forEach((key, val) {
+            final wpId = int.tryParse(key.toString());
+            if (wpId != null && val is bool) {
+              _suspendedOverrides.putIfAbsent(wpId, () => val);
+            }
+          });
+        }
+      }
+    } catch (_) {}
+    return Map<int, bool>.from(_suspendedOverrides);
+  }
+
+  Future<void> _saveSuspendedOverride(
+    String uid,
+    int workProfileId,
+    bool isSuspended,
+  ) async {
+    if (workProfileId <= 0) return;
+    if (uid.isNotEmpty && _overrideUserId != uid) {
+      _overrideUserId = uid;
+      _suspendedOverrides.clear();
+    }
+    _suspendedOverrides[workProfileId] = isSuspended;
+    if (uid.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final existing = <String, bool>{};
+      final raw = prefs.getString(_suspendedCacheKey(uid));
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          decoded.forEach((k, v) {
+            if (v is bool) existing[k.toString()] = v;
+          });
+        }
+      }
+      _suspendedOverrides.forEach((k, v) {
+        existing[k.toString()] = v;
+      });
+      await prefs.setString(_suspendedCacheKey(uid), jsonEncode(existing));
+    } catch (_) {}
+  }
+
+  Future<void> _removeSuspendedOverride(String uid, int workProfileId) async {
+    _suspendedOverrides.remove(workProfileId);
+    if (uid.isEmpty || workProfileId <= 0) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_suspendedCacheKey(uid));
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final updated = <String, bool>{};
+        decoded.forEach((k, v) {
+          if (k.toString() != workProfileId.toString() && v is bool) {
+            updated[k.toString()] = v;
+          }
+        });
+        await prefs.setString(_suspendedCacheKey(uid), jsonEncode(updated));
+      }
+    } catch (_) {}
+  }
 
   String _cardsCacheKey(String uid) => 'card_list_$uid';
 

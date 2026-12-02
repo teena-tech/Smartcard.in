@@ -416,7 +416,11 @@ class _CustomizeAiScreenState extends ConsumerState<CustomizeAiScreen> {
                 children: [
                   TextSpan(
                     text: '$label: ',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                    style: AppFonts.poppins(
+                      color: textColor,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   TextSpan(text: value),
                 ],
@@ -1394,7 +1398,10 @@ class _CustomizeAiScreenState extends ConsumerState<CustomizeAiScreen> {
                       setState(() => _filterApplyTarget = 'bg');
                       if (_selectedFilterColor.isNotEmpty) _applyFilterColorToTarget(_selectedFilterColor, 'bg');
                     },
-                    child: const Text('Background', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    child: Text(
+                      'Background',
+                      style: AppFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1414,7 +1421,10 @@ class _CustomizeAiScreenState extends ConsumerState<CustomizeAiScreen> {
                       setState(() => _filterApplyTarget = 'text');
                       if (_selectedFilterColor.isNotEmpty) _applyFilterColorToTarget(_selectedFilterColor, 'text');
                     },
-                    child: const Text('Text', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    child: Text(
+                      'Text',
+                      style: AppFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1434,7 +1444,10 @@ class _CustomizeAiScreenState extends ConsumerState<CustomizeAiScreen> {
                       setState(() => _filterApplyTarget = 'overlay');
                       if (_selectedFilterColor.isNotEmpty) _applyFilterColorToTarget(_selectedFilterColor, 'overlay');
                     },
-                    child: const Text('Overlay', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    child: Text(
+                      'Overlay',
+                      style: AppFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
                   ),
                 ),
               ],

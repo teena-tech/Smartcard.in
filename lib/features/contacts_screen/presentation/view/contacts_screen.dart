@@ -471,6 +471,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
           ),
           child: ResponsiveCenter(
             child: SafeArea(
+              bottom: false,
               child: Column(
                 children: [
                   // 1. Search Bar at TOP (Always Visible)
@@ -996,7 +997,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
                       controller: _phoneScrollController,
                       physics: const AlwaysScrollableScrollPhysics(),
                       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 12),
+                      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24),
                       itemCount: listItems.length,
                       itemBuilder: (context, index) {
                         final item = listItems[index];
@@ -1048,7 +1049,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
           Positioned(
             right: 2,
             top: 10,
-            bottom: 10,
+            bottom: MediaQuery.paddingOf(context).bottom + 10,
             child: Center(
               child: AlphabetScrollBar(
                 availableAlphabets: availableLetters,
@@ -1329,7 +1330,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
                   controller: controller,
                   physics: const AlwaysScrollableScrollPhysics(),
                   keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 12),
+                  padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24),
                   itemCount: scannedListItems.length,
                   itemBuilder: (context, index) {
                     final item = scannedListItems[index];
@@ -1382,7 +1383,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
           Positioned(
             right: 2,
             top: 10,
-            bottom: 10,
+            bottom: MediaQuery.paddingOf(context).bottom + 10,
             child: Center(
               child: AlphabetScrollBar(
                 availableAlphabets: availableLetters,

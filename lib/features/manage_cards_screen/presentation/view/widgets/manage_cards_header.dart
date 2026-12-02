@@ -46,6 +46,7 @@ Widget buildProfileHeader(
     Function(BuildContext, String) showEditSheet, {
     bool isOrganization = false,
     bool showTopBar = true,
+    bool isSuspended = false,
   }) {
     final initials =
         '${details.firstName.isNotEmpty ? details.firstName[0] : ""}${details.lastName.isNotEmpty ? details.lastName[0] : ""}'
@@ -62,9 +63,11 @@ Widget buildProfileHeader(
 
     final header = Container(
       width: double.infinity,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [AppColors.primaryRed, AppColors.secondaryRed],
+          colors: isSuspended
+              ? const [Color(0xFF1F2430), Color(0xFF10131A)]
+              : const [AppColors.primaryRed, AppColors.secondaryRed],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -231,6 +234,39 @@ Widget buildProfileHeader(
                       fontSize: 13,
                     ),
                   ),
+                  if (isSuspended) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent.withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: Colors.redAccent.withValues(alpha: 0.65),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.pause_circle_filled_rounded,
+                            color: Colors.redAccent,
+                            size: 13,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'SUSPENDED',
+                            style: AppFonts.poppins(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

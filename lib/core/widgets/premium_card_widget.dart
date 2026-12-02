@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
-import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/widgets/smart_media_image.dart';
 import 'package:smartcard_flutter/features/contact_detail_screen/presentation/view/contact_detail_screen.dart';
 
@@ -39,9 +38,9 @@ class _PulsingBadgeState extends State<PulsingBadge> with SingleTickerProviderSt
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+        color: Colors.black.withValues(alpha: 0.42),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22), width: 0.9),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -51,20 +50,20 @@ class _PulsingBadgeState extends State<PulsingBadge> with SingleTickerProviderSt
             child: ScaleTransition(
               scale: _animation,
               child: Container(
-                width: 8,
-                height: 8,
+                width: 7,
+                height: 7,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: color,
                   boxShadow: [
-                    BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 4, spreadRadius: 1)
+                    BoxShadow(color: color.withValues(alpha: 0.55), blurRadius: 4, spreadRadius: 1)
                   ],
                 ),
               ),
             ),
           ),
           const SizedBox(width: 6),
-          Text(text, style: AppFonts.poppins(color: color, fontSize: 11, fontWeight: FontWeight.bold)),
+          Text(text, style: AppFonts.poppins(color: color, fontSize: 11, fontWeight: FontWeight.w500)),
         ],
       ),
     );
@@ -118,7 +117,12 @@ class PremiumCardWidget extends StatelessWidget {
 
 
     final customBgColor = _parseHexColor(card.backgroundColor);
-    final customTextColor = _parseHexColor(card.textColor) ?? Colors.white;
+    final rawTextColor = _parseHexColor(card.textColor) ?? Colors.white;
+    final hasBgColor = customBgColor != null;
+    final isDarkDefaultCard = !hasBgImage && !hasBgColor;
+    final customTextColor = (isDarkDefaultCard && rawTextColor.computeLuminance() < 0.35)
+        ? Colors.white
+        : rawTextColor;
     final overlayColor = _parseHexColor(card.bgImageColor);
     final overlayOpacity = _parseOpacity(card.opacity);
 
@@ -168,7 +172,6 @@ class PremiumCardWidget extends StatelessWidget {
       );
     }
 
-    final hasBgColor = customBgColor != null;
     final hasActions = bottomActions != null;
 
     return Container(
@@ -199,7 +202,7 @@ class PremiumCardWidget extends StatelessWidget {
                     borderRadius: BorderRadius.circular(20),
                     gradient: (!hasBgImage && !hasBgColor)
                         ? (templateGradient ?? const LinearGradient(
-                            colors: [Color(0xFF6B41A5), Color(0xFFC781DD)],
+                            colors: [Color(0xFF1F2233), Color(0xFF131521)],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ))
@@ -220,14 +223,14 @@ class PremiumCardWidget extends StatelessWidget {
                         : null,
 
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.3),
-                      width: 1.5,
+                      color: Colors.white.withValues(alpha: 0.22),
+                      width: 1.2,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF6B41A5).withValues(alpha: 0.35),
+                        color: Colors.black.withValues(alpha: 0.42),
                         blurRadius: 18,
-                        spreadRadius: 2,
+                        spreadRadius: 1,
                         offset: const Offset(0, 8),
                       ),
                     ],
@@ -236,8 +239,8 @@ class PremiumCardWidget extends StatelessWidget {
                     builder: (context, constraints) {
                       final cardHeight = constraints.maxHeight;
                       final verticalPadding = cardHeight * 0.04;
-                      final bottomPadding = hasActions ? cardHeight * 0.22 : verticalPadding;
-                      final logoSize = (cardHeight * 0.38).clamp(36.0, 75.0);
+                      final bottomPadding = hasActions ? 52.0 : verticalPadding;
+                      final logoSize = (cardHeight * 0.36).clamp(36.0, 72.0);
 
                       // ── Smart Card Logo / Image Resolution ──
                       // Profile image is strictly blocked from card carousel per user request
@@ -307,6 +310,17 @@ class PremiumCardWidget extends StatelessWidget {
                 ),
               ),
             ),
+            if (card.isSuspended)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+                ),
+              ),
             Positioned(
               top: 12,
               right: 12,
@@ -316,23 +330,23 @@ class PremiumCardWidget extends StatelessWidget {
                   if (card.isPrimary)
                     Container(
                       margin: const EdgeInsets.only(right: 6),
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.25),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFFBBF24).withValues(alpha: 0.5)),
+                        color: Colors.black.withValues(alpha: 0.42),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.22), width: 0.9),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.star_rounded, size: 11, color: Color(0xFFFBBF24)),
+                          const Icon(Icons.star_rounded, size: 12, color: Color(0xFFFBBF24)),
                           const SizedBox(width: 4),
                           Text(
                             'Primary',
                             style: AppFonts.poppins(
-                              color: const Color(0xFFFBBF24),
+                              color: const Color(0xFFFDE68A),
                               fontSize: 11,
-                              fontWeight: FontWeight.bold,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ],
@@ -347,15 +361,28 @@ class PremiumCardWidget extends StatelessWidget {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                height: 58,
+                height: 46,
                 child: Container(
-                  decoration: const BoxDecoration(
-                    color: AppColors.primaryRed,
-                    borderRadius: BorderRadius.vertical(
-                      bottom: Radius.circular(20),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0xFFD0D4DB),
+                        Color(0xFFEBEEF2),
+                        Color(0xFFD8DCE3),
+                      ],
+                    ),
+                    borderRadius: const BorderRadius.vertical(
+                      bottom: Radius.circular(19),
+                    ),
+                    border: Border(
+                      top: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.65),
+                        width: 0.8,
+                      ),
                     ),
                   ),
-                  padding: const EdgeInsets.only(top: 8),
                   child: bottomActions,
                 ),
               ),
@@ -397,24 +424,29 @@ class SmartCardAvatarImage extends StatelessWidget {
           maxHeight: logoSize,
           maxWidth: MediaQuery.of(context).size.width * 0.70,
         ),
-        child: SmartMediaImage(
-          imageUrl: companyLogoUrl,
-          mediaType: 'logo',
-          imageVersion: UploadUrlResolver.cacheVersion,
-          height: logoSize,
-          fit: BoxFit.fitHeight,
-          errorBuilder: (_) => Icon(
-            Icons.business_rounded,
-            color: customTextColor,
-            size: logoSize * 0.9,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: SmartMediaImage(
+            imageUrl: companyLogoUrl,
+            mediaType: 'logo',
+            imageVersion: UploadUrlResolver.cacheVersion,
+            height: logoSize,
+            fit: BoxFit.contain,
+            errorBuilder: (_) => Icon(
+              Icons.domain_rounded,
+              color: const Color(0xFF7CA0D8).withValues(alpha: 0.72),
+              size: logoSize * 0.88,
+            ),
           ),
         ),
       );
     } else {
       imageWidget = Icon(
-        Icons.business_rounded,
-        color: customTextColor,
-        size: logoSize * 0.9,
+        Icons.domain_rounded,
+        color: customTextColor == Colors.white
+            ? const Color(0xFF7CA0D8).withValues(alpha: 0.72)
+            : customTextColor.withValues(alpha: 0.78),
+        size: logoSize * 0.88,
       );
     }
 
