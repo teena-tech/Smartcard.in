@@ -25,7 +25,7 @@ class ApiConfig {
   }
 
   static String get _liveApiBaseUrl =>
-      _readConfig(_envApiUrl, 'API_URL', 'https://thesmartcards.in/api');
+      _readConfig(_envApiUrl, 'API_URL', 'https://thesmartcards.com');
 
   /// Base web origin for public smart card URLs.
   static String get publicWebBaseUrl {
@@ -221,7 +221,7 @@ class ApiConfig {
   static String get baseUrl {
     if (!useLocalBackend) {
       final base = _liveApiBaseUrl.replaceFirst(RegExp(r'/+$'), '');
-      return base.endsWith('/api') ? base : '$base/api';
+      return base.endsWith('/api') ? base.substring(0, base.length - 4) : base;
     }
 
     if (kIsWeb) {

@@ -147,7 +147,7 @@ class ContactListTile extends ConsumerWidget {
         if (contact.cardUrl != null && contact.cardUrl!.isNotEmpty) {
           final cardLink = contact.cardUrl!.startsWith('http')
               ? contact.cardUrl!
-              : 'https://thesmartcards.in/c/${contact.cardUrl!}';
+              : 'https://thesmartcards.com/c/${contact.cardUrl!}';
           buffer.writeln('Digital Smart Card: $cardLink');
         }
         IntentLauncher.shareContact(buffer.toString(), subject: displayName);

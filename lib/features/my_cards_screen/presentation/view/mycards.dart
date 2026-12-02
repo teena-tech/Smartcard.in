@@ -1432,7 +1432,7 @@ class _CardQrPageState extends ConsumerState<_CardQrPage> with TickerProviderSta
                               : (card.qrData.trim().startsWith('https://')
                                   ? card.qrData.trim()
                                   : 'https://${card.qrData.trim()}'))
-                          : 'https://thesmartcards.in',
+                          : 'https://thesmartcards.com',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppFonts.poppins(

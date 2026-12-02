@@ -542,14 +542,14 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
                                                     card.accountUserId.toString(),
                                                   );
                                               String liveLink = card.profileUrl ??
-                                                  'https://thesmartcards.in/profile/${card.workProfileId}';
+                                                  'https://thesmartcards.com/profile/${card.workProfileId}';
                                               final dbQr = card.qrCode ?? '';
                                               if (dbQr.isNotEmpty) {
                                                 try {
                                                   final dbUri = Uri.parse(dbQr);
                                                   final scVal = dbUri.queryParameters['sc'];
                                                   if (scVal != null && scVal.isNotEmpty) {
-                                                    liveLink = 'https://thesmartcards.in/?sc=$scVal';
+                                                    liveLink = 'https://thesmartcards.com/?sc=$scVal';
                                                   } else if (dbQr.startsWith('http://') ||
                                                       dbQr.startsWith('https://')) {
                                                     liveLink = dbQr;

@@ -1775,14 +1775,14 @@ class _CustomizeAiScreenState extends ConsumerState<CustomizeAiScreen> {
                                 child: GestureDetector(
                                   onTap: () async {
                                     final card = cardVm.currentCard;
-                                    String liveLink = 'https://thesmartcards.in/profile/${card?.userId ?? cardVm.userId}';
+                                    String liveLink = 'https://thesmartcards.com/profile/${card?.userId ?? cardVm.userId}';
                                     final dbQr = card?.qrCode ?? '';
                                     if (dbQr.isNotEmpty) {
                                       try {
                                         final dbUri = Uri.parse(dbQr);
                                         final scVal = dbUri.queryParameters['sc'];
                                         if (scVal != null && scVal.isNotEmpty) {
-                                          liveLink = 'https://thesmartcards.in/?sc=$scVal';
+                                          liveLink = 'https://thesmartcards.com/?sc=$scVal';
                                         }
                                       } catch (_) {}
                                     }

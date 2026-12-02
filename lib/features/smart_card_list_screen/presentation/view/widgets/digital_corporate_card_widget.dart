@@ -159,7 +159,7 @@ class _DigitalCorporateCardWidgetState extends ConsumerState<DigitalCorporateCar
     final memberId = user?.memberId?.isNotEmpty == true ? user!.memberId! : 'SC-1092';
     final qrUrl = card?.qrData.isNotEmpty == true
         ? card!.qrData
-        : 'https://thesmartcards.in/profile/${user?.id ?? "employee"}';
+        : 'https://thesmartcards.com/profile/${user?.id ?? "employee"}';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
