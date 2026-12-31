@@ -1,4 +1,5 @@
 import 'package:smartcard_flutter/core/services/api_config.dart';
+import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/ai_assistant_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'dart:async';
@@ -225,7 +226,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
           index: dashboardViewModel.currentIndex,
           children: pages,
         ),
-        floatingActionButton: null,
+        floatingActionButton: (dashboardViewModel.currentIndex == 0 || dashboardViewModel.currentIndex == 4)
+            ? Padding(
+                padding: const EdgeInsets.only(bottom: 72),
+                child: FloatingActionButton.extended(
+                  heroTag: 'scard_ai_assistant_fab',
+                  backgroundColor: AppColors.primaryRed,
+                  foregroundColor: Colors.white,
+                  icon: const Icon(Icons.mic_none_rounded),
+                  label: const Text('AI Assistant', style: TextStyle(fontWeight: FontWeight.w600)),
+                  onPressed: () => AiAssistantSheet.show(
+                    context,
+                    onShareCard: () => ref.read(dashboardViewModelProvider.notifier).setIndex(9),
+                    onOpenQr: () => ref.read(dashboardViewModelProvider.notifier).setIndex(2),
+                  ),
+                ),
+              )
+            : null,
         bottomNavigationBar: const GlobalBottomNav(),
       ),
     );

@@ -10,10 +10,12 @@ list(APPEND FLUTTER_PLUGIN_LIST
   firebase_core
   firebase_storage
   flutter_secure_storage_windows
+  flutter_tts
   geolocator_windows
   permission_handler_windows
   rive_native
   share_plus
+  speech_to_text_windows
   url_launcher_windows
 )
 

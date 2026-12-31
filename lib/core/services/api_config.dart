@@ -214,10 +214,19 @@ class ApiConfig {
   static String cardProfessions(String userId, int cardId) =>
       '/api/v1/users/$userId/cards/$cardId/professions';
 
+  // AI Personal Assistant
+  static const String aiLanguages = '/api/v1/ai/languages';
+  static const String aiAssistantTurn = '/api/v1/ai/assistant/turn';
+  static const String aiAssistantBriefing = '/api/v1/ai/assistant/briefing';
+  static const String aiTasks = '/api/v1/ai/tasks';
+  static String aiTask(int taskId) => '/api/v1/ai/tasks/$taskId';
+  static String aiTaskHistory(int taskId) => '/api/v1/ai/tasks/$taskId/history';
+  static const String aiPreferences = '/api/v1/ai/preferences';
+
   // -------------------------------------------------------------------------
   // Local backend server URLs
   static String get _localIosAndWebUrl =>
-      _readConfig(_envApiUrl, 'API_URL', 'http://localhost:5001');
+      _readConfig(_envApiUrl, 'API_URL', 'http://localhost:5000');
 
   static String get _localAndroidEmulatorUrl {
     final envUrl = _readConfig(_envApiUrl, 'API_URL', '');
@@ -226,7 +235,7 @@ class ApiConfig {
           .replaceAll('localhost', '10.0.2.2')
           .replaceAll('127.0.0.1', '10.0.2.2');
     }
-    return 'http://10.0.2.2:5001';
+    return 'http://10.0.2.2:5000';
   }
 
   static bool get usePhysicalDeviceForLocal =>
@@ -254,7 +263,7 @@ class ApiConfig {
     // For Mobile Devices
     try {
       if (usePhysicalDeviceForLocal) {
-        return 'http://$_localPhysicalIp:5001';
+        return 'http://$_localPhysicalIp:5000';
       }
 
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {

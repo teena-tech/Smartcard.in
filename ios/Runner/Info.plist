@@ -69,5 +69,9 @@
 	<string>This app requires access to contacts to save business card details directly into your device address book.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>This app requires access to your photo library to select business card images for OCR scanning.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>SmartCard AI uses your microphone so you can speak tasks, reminders, and SmartCard commands hands-free.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>SmartCard AI uses speech recognition to convert your voice commands into tasks and reminders.</string>
 </dict>
 </plist>
