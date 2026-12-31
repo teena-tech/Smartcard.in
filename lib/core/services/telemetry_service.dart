@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import '../network/api_config.dart';
+import 'api_config.dart';
 
 /// Central Telemetry & Crash Reporting Service for Flutter App.
 /// Captures unhandled UI errors, async exceptions, and network failures,

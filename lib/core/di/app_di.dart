@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Network & Database
-import '../network/dio_service.dart';
+import '../services/dio_client.dart';
 import '../network/connectivity_service.dart';
 import '../database/local_data_source/profile_local_data_source.dart';
 import '../database/local_data_source/sync_queue_data_source.dart';
@@ -50,7 +50,7 @@ export '../../features/business_card_scanner_screen/presentation/viewmodel/scann
 export '../../features/smart_scanner_screen/presentation/viewmodel/scan_notifier.dart';
 
 // ── Dependency Injection Providers ──────────────────────────────────────────
-final dioServiceProvider = Provider<DioService>((ref) => DioService());
+final dioServiceProvider = Provider<DioClient>((ref) => DioClient());
 final connectivityServiceProvider = Provider<ConnectivityService>((ref) => ConnectivityService());
 final profileLocalDataSourceProvider = Provider<ProfileLocalDataSource>((ref) => ProfileLocalDataSource());
 final syncQueueDataSourceProvider = Provider<SyncQueueDataSource>((ref) => SyncQueueDataSource());
