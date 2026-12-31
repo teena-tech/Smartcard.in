@@ -1,3 +1,4 @@
+import 'package:smartcard_flutter/core/services/api_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:flutter/foundation.dart';
@@ -147,7 +148,7 @@ class ContactListTile extends ConsumerWidget {
         if (contact.cardUrl != null && contact.cardUrl!.isNotEmpty) {
           final cardLink = contact.cardUrl!.startsWith('http')
               ? contact.cardUrl!
-              : 'https://thesmartcards.com/c/${contact.cardUrl!}';
+              : '${ApiConfig.publicWebBaseUrl}/c/${contact.cardUrl!}';
           buffer.writeln('Digital Smart Card: $cardLink');
         }
         IntentLauncher.shareContact(buffer.toString(), subject: displayName);

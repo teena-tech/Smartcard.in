@@ -44,7 +44,7 @@ class AboutScreen extends ConsumerWidget {
       {
         'heading': '1. Introduction',
         'paragraphs': [
-          'By accessing or using TheSmartCards.com or its related mobile application, you agree to be bound by these Terms and Conditions. If you disagree, do not use the services. We may revise these terms at any time, and continued use constitutes acceptance of changes.'
+          'By accessing or using TheSmartCards.in or its related mobile application, you agree to be bound by these Terms and Conditions. If you disagree, do not use the services. We may revise these terms at any time, and continued use constitutes acceptance of changes.'
         ]
       },
       {
@@ -116,13 +116,13 @@ class AboutScreen extends ConsumerWidget {
 
   static const Map<String, dynamic> _privacyContent = {
     'title': 'Privacy Policy',
-    'subtitle': 'Privacy Policy for TheSmartCards.com and Related Mobile Application',
+    'subtitle': 'Privacy Policy for TheSmartCards.in and Related Mobile Application',
     'updatedAt': '23-07-2026',
     'sections': [
       {
         'heading': '1. Introduction',
         'paragraphs': [
-          'This Privacy Policy explains how TheSmartCards.com and its related mobile application collect, use, store, and protect personal information in line with applicable Indian legal requirements.'
+          'This Privacy Policy explains how TheSmartCards.in and its related mobile application collect, use, store, and protect personal information in line with applicable Indian legal requirements.'
         ]
       },
       {

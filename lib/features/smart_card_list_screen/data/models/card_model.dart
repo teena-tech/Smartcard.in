@@ -1,3 +1,4 @@
+import 'package:smartcard_flutter/core/services/api_config.dart';
 import 'dart:convert';
 import 'package:smartcard_flutter/core/services/location_helper.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/video_item.dart';
@@ -49,7 +50,7 @@ class CardModel {
   bool get isCorporate => isOrganization;
 
   /// The URL to encode into the QR code and display/share.
-  /// Reads directly from database `qr_code` field (e.g., https://thesmartcards.com/?sc=...) 
+  /// Reads directly from database `qr_code` field (e.g., https://thesmartcards.in/?sc=...) 
   /// matching the Preview button logic.
   String get qrData {
     final rawQr = (qrCode ?? '').trim();
@@ -61,7 +62,7 @@ class CardModel {
     if (profileUrl != null && profileUrl!.isNotEmpty) {
       return profileUrl!;
     }
-    return 'https://thesmartcards.com/profile/$workProfileId';
+    return '${ApiConfig.publicWebBaseUrl}/profile/$workProfileId';
   }
 
 

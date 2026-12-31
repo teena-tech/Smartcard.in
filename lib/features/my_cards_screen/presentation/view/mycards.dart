@@ -1,3 +1,4 @@
+import 'package:smartcard_flutter/core/services/api_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'dart:async';
@@ -1490,7 +1491,7 @@ class _CardQrPageState extends ConsumerState<_CardQrPage> with TickerProviderSta
                               : (card.qrData.trim().startsWith('https://')
                                   ? card.qrData.trim()
                                   : 'https://${card.qrData.trim()}'))
-                          : 'https://thesmartcards.com',
+                          : ApiConfig.publicWebBaseUrl,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppFonts.poppins(

@@ -1,3 +1,4 @@
+import 'package:smartcard_flutter/core/services/api_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'dart:io';
@@ -398,19 +399,19 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
 
 
   String _formatFullSmartCardUrl(String? rawUrl) {
-    if (rawUrl == null || rawUrl.trim().isEmpty) return 'https://thesmartcards.com';
+    if (rawUrl == null || rawUrl.trim().isEmpty) return ApiConfig.publicWebBaseUrl;
     final trimmed = rawUrl.trim();
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       return trimmed;
     }
     if (trimmed.startsWith('?sc=') || trimmed.startsWith('sc=')) {
       final q = trimmed.startsWith('?') ? trimmed : '?$trimmed';
-      return 'https://thesmartcards.com$q';
+      return '${ApiConfig.publicWebBaseUrl}$q';
     }
     if (trimmed.startsWith('/c/') || trimmed.startsWith('/')) {
-      return 'https://thesmartcards.com$trimmed';
+      return '${ApiConfig.publicWebBaseUrl}$trimmed';
     }
-    return 'https://thesmartcards.com/c/$trimmed';
+    return '${ApiConfig.publicWebBaseUrl}/c/$trimmed';
   }
 
   List<Map<String, dynamic>> _getContactCards(ScannedContactModel contact) {

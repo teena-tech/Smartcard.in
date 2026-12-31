@@ -1,3 +1,4 @@
+import 'package:smartcard_flutter/core/services/api_config.dart';
 import 'package:flutter/material.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
@@ -318,7 +319,7 @@ class ContactActionHelper {
       if (contact.cardUrl != null && contact.cardUrl!.isNotEmpty) {
         final cardLink = contact.cardUrl!.startsWith('http')
             ? contact.cardUrl!
-            : 'https://thesmartcards.com/c/${contact.cardUrl!}';
+            : '${ApiConfig.publicWebBaseUrl}/c/${contact.cardUrl!}';
         addUrl(cardLink, 'SmartCard Profile');
       }
       if (contact.matchedCards != null) {

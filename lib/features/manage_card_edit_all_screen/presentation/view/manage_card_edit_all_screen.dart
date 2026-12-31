@@ -1,3 +1,4 @@
+import 'package:smartcard_flutter/core/services/api_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'dart:io';
@@ -450,7 +451,7 @@ class _ManageCardEditAllScreenState extends ConsumerState<ManageCardEditAllScree
       final liveLink = card?.profileUrl ?? 
           ((card?.qrCode != null && card!.qrCode!.isNotEmpty)
               ? card.qrCode!
-              : 'https://thesmartcards.com/profile/${card?.workProfileId ?? viewModel.userId}');
+              : '${ApiConfig.publicWebBaseUrl}/profile/${card?.workProfileId ?? viewModel.userId}');
 
       try {
         final uri = Uri.parse(liveLink);

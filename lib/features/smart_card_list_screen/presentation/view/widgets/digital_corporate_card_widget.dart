@@ -1,3 +1,4 @@
+import 'package:smartcard_flutter/core/services/api_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/di/workspace_notifier.dart';
 import 'package:flutter/material.dart';
@@ -159,7 +160,7 @@ class _DigitalCorporateCardWidgetState extends ConsumerState<DigitalCorporateCar
     final memberId = user?.memberId?.isNotEmpty == true ? user!.memberId! : 'SC-1092';
     final qrUrl = card?.qrData.isNotEmpty == true
         ? card!.qrData
-        : 'https://thesmartcards.com/profile/${user?.id ?? "employee"}';
+        : '${ApiConfig.publicWebBaseUrl}/profile/${user?.id ?? "employee"}';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

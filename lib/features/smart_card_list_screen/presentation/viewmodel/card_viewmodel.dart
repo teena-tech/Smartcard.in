@@ -1,3 +1,4 @@
+import 'package:smartcard_flutter/core/services/api_config.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -686,7 +687,7 @@ class CardViewModel extends Notifier<CardState> {
         email: masterProfile?.email ?? _selectedCardDetails?.email ?? '',
         designation: defaultDesignation,
         companyLogo: defaultLogo.isNotEmpty ? defaultLogo : null,
-        qrCode: 'https://thesmartcards.com?sc=$newCardNo',
+        qrCode: '${ApiConfig.publicWebBaseUrl}/?sc=$newCardNo',
         tabLabel: 'Card $newCardNo',
         captionName: 'Card $newCardNo',
         isPrimary: false,

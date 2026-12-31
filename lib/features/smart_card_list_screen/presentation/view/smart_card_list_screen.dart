@@ -1,3 +1,4 @@
+import 'package:smartcard_flutter/core/services/api_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:flutter/material.dart';
@@ -752,14 +753,14 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
                                                     card.accountUserId.toString(),
                                                   );
                                               String liveLink = card.profileUrl ??
-                                                  'https://thesmartcards.com/profile/${card.workProfileId}';
+                                                  '${ApiConfig.publicWebBaseUrl}/profile/${card.workProfileId}';
                                               final dbQr = card.qrCode ?? '';
                                               if (dbQr.isNotEmpty) {
                                                 try {
                                                   final dbUri = Uri.parse(dbQr);
                                                   final scVal = dbUri.queryParameters['sc'];
                                                   if (scVal != null && scVal.isNotEmpty) {
-                                                    liveLink = 'https://thesmartcards.com/?sc=$scVal';
+                                                    liveLink = '${ApiConfig.publicWebBaseUrl}/?sc=$scVal';
                                                   } else if (dbQr.startsWith('http://') ||
                                                       dbQr.startsWith('https://')) {
                                                     liveLink = dbQr;
