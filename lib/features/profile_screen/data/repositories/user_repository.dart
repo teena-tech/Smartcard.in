@@ -6,6 +6,7 @@ import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:smartcard_flutter/core/services/dio_client.dart';
 import 'package:smartcard_flutter/core/services/api_config.dart';
+import 'package:smartcard_flutter/core/services/location_helper.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/features/profile_screen/data/models/user_model.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
@@ -28,6 +29,83 @@ class UserRepository {
     } on DioException catch (e) {
       throw DioClient.getErrorMessage(e, 'Failed to load profile');
     }
+  }
+
+  /// Resolves a SmartCard user's pinned business location (or fallback address) across user, work profile, and cards.
+  Future<({BusinessLocationData? location, String? addressQuery})>
+      fetchBusinessProfileLocationData(String userId) async {
+    try {
+      final response = await _dioClient.dio.get(
+        ApiConfig.userProfile(userId),
+        options: Options(headers: {'x-background-sync': 'true'}),
+      );
+      if (response.statusCode != 200 || response.data is! Map) {
+        return (location: null, addressQuery: null);
+      }
+      final root = Map<String, dynamic>.from(response.data as Map);
+      final payload = root['data'] is Map
+          ? Map<String, dynamic>.from(root['data'] as Map)
+          : root;
+
+      final candidates = <dynamic>[
+        payload['work'],
+        payload['work_profile'],
+        payload['user'],
+        payload,
+      ];
+      final rawCards = payload['cards'] is Map && (payload['cards'] as Map)['items'] is List
+          ? (payload['cards'] as Map)['items'] as List
+          : (payload['cards'] is List ? payload['cards'] as List : const []);
+      candidates.addAll(rawCards);
+
+      BusinessLocationData? location;
+      for (final item in candidates) {
+        final loc = BusinessLocationData.fromJson(item);
+        if (loc != null) {
+          location = loc;
+          break;
+        }
+      }
+
+      String? addressQuery;
+      if (location == null) {
+        for (final item in candidates) {
+          if (item is! Map) continue;
+          final map = Map<String, dynamic>.from(item);
+          final parts = <String>[];
+          for (final key in const [
+            'address',
+            'street',
+            'city',
+            'district',
+            'state',
+            'pincode',
+            'pin_code',
+            'country',
+          ]) {
+            final raw = (map[key] ?? '').toString().trim();
+            if (raw.isEmpty || raw.toLowerCase() == 'null') continue;
+            if (!parts.any((p) => p.toLowerCase() == raw.toLowerCase())) {
+              parts.add(raw);
+            }
+          }
+          if (parts.isNotEmpty) {
+            addressQuery = parts.join(', ');
+            break;
+          }
+        }
+      }
+
+      return (location: location, addressQuery: addressQuery);
+    } catch (_) {
+      return (location: null, addressQuery: null);
+    }
+  }
+
+  /// Resolves a SmartCard user's pinned business location across user, work profile, and cards.
+  Future<BusinessLocationData?> fetchBusinessLocationByUserId(String userId) async {
+    final result = await fetchBusinessProfileLocationData(userId);
+    return result.location;
   }
 
   /// Updates the user profile
@@ -1126,6 +1204,55 @@ class UserRepository {
       return null;
     } on DioException catch (e) {
       throw DioClient.getErrorMessage(e, 'Failed to update primary card');
+    }
+  }
+
+  /// Suspends or reactivates a specific card (work profile) on the backend
+  Future<Map<String, dynamic>?> updateCardSuspension(
+    String userId,
+    int workProfileId, {
+    required bool isSuspended,
+  }) async {
+    final action = isSuspended ? 'suspend' : 'activate';
+    final payload = {
+      'action': action,
+      'is_suspended': isSuspended ? 1 : 0,
+      'suspended': isSuspended,
+      'work_profile_id': workProfileId,
+    };
+    try {
+      Response response;
+      try {
+        response = await _dioClient.dio.post(
+          ApiConfig.cardSuspension(userId, workProfileId),
+          data: payload,
+        );
+      } on DioException catch (e) {
+        final statusCode = e.response?.statusCode;
+        if (statusCode == 400 || statusCode == 422) {
+          response = await _dioClient.dio.post(
+            ApiConfig.cardSuspension(userId, workProfileId),
+            data: {
+              ...payload,
+              'action': isSuspended ? 'suspend' : 'reactivate',
+            },
+          );
+        } else if (statusCode == 404 || statusCode == 405) {
+          return await updateCardProfileDetails(
+            userId,
+            {'is_suspended': isSuspended ? 1 : 0},
+            workProfileId: workProfileId,
+          );
+        } else {
+          rethrow;
+        }
+      }
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return response.data;
+      }
+      return null;
+    } on DioException catch (e) {
+      throw DioClient.getErrorMessage(e, 'Failed to update card suspension status');
     }
   }
 

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:dio/dio.dart';
 import 'package:smartcard_flutter/core/services/dio_client.dart';
 import 'package:smartcard_flutter/core/services/api_config.dart';
+import 'package:smartcard_flutter/core/utils/auth_session_resolver.dart';
 import 'package:smartcard_flutter/features/profile_screen/data/models/user_model.dart';
 import 'package:smartcard_flutter/core/utils/international_phone_helper.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -391,9 +392,38 @@ class AuthRepository {
     
     try {
       final prefs = await SharedPreferences.getInstance();
-      return prefs.getString('user_id');
+      final prefId = prefs.getString('user_id');
+      if (prefId != null && prefId.trim().isNotEmpty && prefId.trim().toLowerCase() != 'null') {
+        return prefId.trim();
+      }
     } catch (_) {}
     return null;
+  }
+
+  /// Returns `true` only when a non-empty, non-expired `auth_token` exists in storage.
+  Future<bool> hasStoredSessionToken() async {
+    String? token;
+    try {
+      const storage = FlutterSecureStorage();
+      token = await storage.read(key: 'auth_token');
+    } catch (_) {}
+
+    if (token == null || token.trim().isEmpty || token.trim().toLowerCase() == 'null') {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        token = prefs.getString('auth_token');
+      } catch (_) {}
+    }
+
+    if (token == null) return false;
+    final clean = token.trim();
+    if (clean.isEmpty || clean.toLowerCase() == 'null' || clean.toLowerCase() == 'undefined') {
+      return false;
+    }
+    if (AuthSessionResolver.isJwtExpired(clean)) {
+      return false;
+    }
+    return true;
   }
 
   Future<String> sendRegisterOtp(

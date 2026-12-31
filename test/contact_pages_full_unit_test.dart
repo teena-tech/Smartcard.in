@@ -53,6 +53,10 @@ void main() {
 
     Widget wrapWithProviders(Widget widget) {
       return ProviderScope(
+        overrides: [
+          contactNotifierProvider.overrideWith(() => contactNotifier),
+          contactViewModelProvider.overrideWith(() => contactViewModel),
+        ],
         child: MaterialApp(
           home: widget,
         ),
@@ -73,8 +77,8 @@ void main() {
       expect(find.text('Scans'), findsOneWidget);
       expect(find.textContaining('Groups'), findsWidgets);
 
-      // Verify contact item in list
-      expect(find.text('A M K Selvan jio'), findsOneWidget);
+      // Verify contact item in list (rendered via TitleCaseFormatter)
+      expect(find.text('A M K Selvan Jio'), findsOneWidget);
     });
 
     test('2. GroupDetailScreen correctly binds target group parameter', () {

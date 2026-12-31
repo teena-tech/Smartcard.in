@@ -95,59 +95,13 @@ class HiveScanDatabase {
   }
 
   /// Writes a scan record to Hive immediately after scan / save.
-  static Future<void> saveScannedRecord(ScannedContactModel record) async {
-    if (record.id.isEmpty) return;
-    try {
-      final jsonStr = jsonEncode(record.toJson());
-      _memoryScanBox[record.id] = jsonStr;
+  /// Writes a single scan record to Hive immediately.
+  static Future<void> saveScannedRecord(ScannedContactModel record) =>
+      _saveRecord(record: record, isSmartCard: false);
 
-      if (_scanBox == null || !_scanBox!.isOpen) {
-        if (Hive.isBoxOpen(scanBoxName)) {
-          _scanBox = Hive.box<String>(scanBoxName);
-        } else if (_isInitialized) {
-          try {
-            _scanBox = await Hive.openBox<String>(scanBoxName);
-          } catch (_) {}
-        }
-      }
-
-      if (_scanBox != null && _scanBox!.isOpen) {
-        await _scanBox!.put(record.id, jsonStr);
-      }
-      debugPrint('💾 [HiveScanDatabase] Persisted scanned record ${record.id} (${record.name}) to Hive');
-    } catch (e) {
-      debugPrint('⚠️ [HiveScanDatabase] Error saving scanned record: $e');
-    }
-  }
-
-  /// Batch writes multiple scan records to Hive.
-  static Future<void> saveAllScannedRecords(List<ScannedContactModel> records) async {
-    if (records.isEmpty) return;
-    try {
-      final Map<String, String> batch = {};
-      for (final r in records) {
-        if (r.id.isNotEmpty) {
-          final str = jsonEncode(r.toJson());
-          batch[r.id] = str;
-          _memoryScanBox[r.id] = str;
-        }
-      }
-
-      if (_scanBox == null || !_scanBox!.isOpen) {
-        if (Hive.isBoxOpen(scanBoxName)) {
-          _scanBox = Hive.box<String>(scanBoxName);
-        } else if (_isInitialized) {
-          _scanBox = await Hive.openBox<String>(scanBoxName);
-        }
-      }
-
-      if (_scanBox != null && _scanBox!.isOpen && batch.isNotEmpty) {
-        await _scanBox!.putAll(batch);
-      }
-    } catch (e) {
-      debugPrint('⚠️ [HiveScanDatabase] Error batch saving scanned records: $e');
-    }
-  }
+  /// Replaces the Hive scan snapshot, pruning stale or removed keys.
+  static Future<void> saveAllScannedRecords(List<ScannedContactModel> records) =>
+      _replaceBoxSnapshot(records: records, isSmartCard: false);
 
   static Future<void> _ensureBoxesOpen() async {
     try {
@@ -217,59 +171,66 @@ class HiveScanDatabase {
     return records;
   }
 
-  /// Writes a smart card record to Hive immediately.
-  static Future<void> saveSmartCardRecord(ScannedContactModel record) async {
+  static Future<void> _saveRecord({
+    required ScannedContactModel record,
+    required bool isSmartCard,
+  }) async {
     if (record.id.isEmpty) return;
     try {
       final jsonStr = jsonEncode(record.toJson());
-      _memorySmartCardBox[record.id] = jsonStr;
+      final memoryMap = isSmartCard ? _memorySmartCardBox : _memoryScanBox;
+      memoryMap[record.id] = jsonStr;
 
-      if (_smartCardBox == null || !_smartCardBox!.isOpen) {
-        if (Hive.isBoxOpen(smartCardBoxName)) {
-          _smartCardBox = Hive.box<String>(smartCardBoxName);
-        } else if (_isInitialized) {
-          try {
-            _smartCardBox = await Hive.openBox<String>(smartCardBoxName);
-          } catch (_) {}
-        }
-      }
-
-      if (_smartCardBox != null && _smartCardBox!.isOpen) {
-        await _smartCardBox!.put(record.id, jsonStr);
+      await _ensureBoxesOpen();
+      final box = isSmartCard ? _smartCardBox : _scanBox;
+      if (box != null && box.isOpen) {
+        await box.put(record.id, jsonStr);
       }
     } catch (e) {
-      debugPrint('⚠️ [HiveScanDatabase] Error saving smart card record: $e');
+      debugPrint('⚠️ [HiveScanDatabase] Error saving ${isSmartCard ? 'smart card' : 'scanned'} record: $e');
     }
   }
 
-  /// Batch writes multiple smart card records to Hive.
-  static Future<void> saveAllSmartCardRecords(List<ScannedContactModel> records) async {
-    if (records.isEmpty) return;
+  static Future<void> _replaceBoxSnapshot({
+    required List<ScannedContactModel> records,
+    required bool isSmartCard,
+  }) async {
     try {
       final Map<String, String> batch = {};
       for (final r in records) {
         if (r.id.isNotEmpty) {
-          final str = jsonEncode(r.toJson());
-          batch[r.id] = str;
-          _memorySmartCardBox[r.id] = str;
+          batch[r.id] = jsonEncode(r.toJson());
         }
       }
 
-      if (_smartCardBox == null || !_smartCardBox!.isOpen) {
-        if (Hive.isBoxOpen(smartCardBoxName)) {
-          _smartCardBox = Hive.box<String>(smartCardBoxName);
-        } else if (_isInitialized) {
-          _smartCardBox = await Hive.openBox<String>(smartCardBoxName);
-        }
-      }
+      final memoryMap = isSmartCard ? _memorySmartCardBox : _memoryScanBox;
+      memoryMap
+        ..clear()
+        ..addAll(batch);
 
-      if (_smartCardBox != null && _smartCardBox!.isOpen && batch.isNotEmpty) {
-        await _smartCardBox!.putAll(batch);
+      await _ensureBoxesOpen();
+      final box = isSmartCard ? _smartCardBox : _scanBox;
+      if (box != null && box.isOpen) {
+        final staleKeys = box.keys.where((k) => !batch.containsKey(k.toString())).toList();
+        if (staleKeys.isNotEmpty) {
+          await box.deleteAll(staleKeys);
+        }
+        if (batch.isNotEmpty) {
+          await box.putAll(batch);
+        }
       }
     } catch (e) {
-      debugPrint('⚠️ [HiveScanDatabase] Error batch saving smart card records: $e');
+      debugPrint('⚠️ [HiveScanDatabase] Error batch saving ${isSmartCard ? 'smart card' : 'scanned'} records: $e');
     }
   }
+
+  /// Writes a smart card record to Hive immediately.
+  static Future<void> saveSmartCardRecord(ScannedContactModel record) =>
+      _saveRecord(record: record, isSmartCard: true);
+
+  /// Replaces the Hive smart card snapshot, pruning stale or removed keys.
+  static Future<void> saveAllSmartCardRecords(List<ScannedContactModel> records) =>
+      _replaceBoxSnapshot(records: records, isSmartCard: true);
 
   /// Deletes a smart card record from Hive.
   static Future<void> deleteSmartCardRecord(String id) async {

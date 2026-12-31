@@ -75,6 +75,15 @@ class _FakeUserRepository extends UserRepository {
   }
 
   @override
+  Future<Map<String, dynamic>?> updateCardSuspension(
+    String userId,
+    int workProfileId, {
+    required bool isSuspended,
+  }) async {
+    return {'success': true, 'is_card_suspended': isSuspended};
+  }
+
+  @override
   Future<Map<String, dynamic>?> createUserAdditionalCard(
     String userId,
     Map<String, dynamic> payload,
@@ -258,9 +267,11 @@ void main() {
 
       // Trigger Create New Card dialog and confirm "Yes".
       final createFuture = viewModel.handleAddMoreCard(capturedContext);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('Yes'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
       await createFuture;
 
       expect(viewModel.cards.length, equals(4));

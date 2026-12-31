@@ -83,7 +83,7 @@ void main() {
 
       expect(primaryCard.workProfileId, equals(10));
       expect(primaryCard.templateKey, equals('template_01'));
-      expect(primaryCard.qrData, equals('https://thesmartcards.in/profile/10'));
+      expect(primaryCard.qrData, equals('https://thesmartcards.com/profile/10'));
 
       expect(secondaryCard.workProfileId, equals(15));
       expect(secondaryCard.templateKey, equals('template_02'));

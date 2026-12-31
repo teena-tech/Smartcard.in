@@ -9,9 +9,12 @@ import 'package:smartcard_flutter/core/widgets/delete_confirm_dialog.dart';
 import 'package:smartcard_flutter/features/manage_card_edit_all_screen/presentation/view/widgets/rich_text_editor_widget.dart';
 
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
+import 'package:smartcard_flutter/core/services/location_helper.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
+import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view/widgets/card_professions_section.dart';
 import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view/widgets/manage_cards_video_widget.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/view/home_screen.dart';
+import 'package:smartcard_flutter/features/profile_screen/presentation/view/google_map_location_screen.dart';
 
 class ManageCardEditAllScreen extends ConsumerStatefulWidget {
   final bool isTab;
@@ -228,18 +231,25 @@ class _ManageCardEditAllScreenState extends ConsumerState<ManageCardEditAllScree
           final currentCityId = isPersonal
               ? details.cityId
               : details.companyCityId;
-          final currentCityName =
-              (isPersonal ? details.city : details.companyCity)
+          final controllerCity =
+              (_controllers[isPersonal ? 'city' : 'companyCity']
+                      as TextEditingController)
+                  .text
+                  .trim()
+                  .toLowerCase();
+          final currentCityName = controllerCity.isNotEmpty
+              ? controllerCity
+              : (isPersonal ? details.city : details.companyCity)
                   .trim()
                   .toLowerCase();
 
           int matchedIdx = officesList.indexWhere((o) {
-            if (currentCityId.isNotEmpty &&
-                o['city_id']?.toString() == currentCityId) {
-              return true;
-            }
             if (currentCityName.isNotEmpty &&
                 o['city']?.toString().trim().toLowerCase() == currentCityName) {
+              return true;
+            }
+            if (currentCityId.isNotEmpty &&
+                o['city_id']?.toString() == currentCityId) {
               return true;
             }
             return false;
@@ -731,6 +741,9 @@ class _ManageCardEditAllScreenState extends ConsumerState<ManageCardEditAllScree
             if (_personalOffices.isNotEmpty) ...[
               _buildInputLabel('Select City / Office', colors),
               DropdownButtonFormField<String>(
+                key: ValueKey(
+                  'personal_office_${(_controllers['pincode'] as TextEditingController).text}_${_personalOffices.length}_$_selectedPersonalOfficeIndex',
+                ),
                 initialValue: _selectedPersonalOfficeIndex,
                 dropdownColor: colors.panel,
                 style: AppFonts.poppins(color: colors.text, fontSize: 14),
@@ -760,6 +773,187 @@ class _ManageCardEditAllScreenState extends ConsumerState<ManageCardEditAllScree
               _controllers['state'],
               'State',
               colors,
+            ),
+
+            const SizedBox(height: 16),
+
+            // Google Map Location Card (Edit All view)
+            Builder(
+              builder: (context) {
+                final details = ref.watch(cardViewModelProvider).selectedCardDetails;
+                final summaryText = details?.businessLocation?.summaryDisplay ??
+                    'Tap to pin location on Map';
+                void openPicker() => Navigator.of(context).push<BusinessLocationData>(
+                      MaterialPageRoute(
+                        builder: (_) => GoogleMapLocationScreen(
+                          initialLocation: details?.businessLocation,
+                          initialBusinessName: (_controllers['companyName'] as TextEditingController?)?.text.trim(),
+                          initialAddress: (_controllers['address'] as TextEditingController?)?.text.trim(),
+                          onSaveLocation: (loc) => ref
+                              .read(cardViewModelProvider.notifier)
+                              .updateBusinessLocation(loc),
+                        ),
+                      ),
+                    );
+                return Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'MAP LOCATION',
+                            style: AppFonts.poppins(
+                              color: const Color(0xFF1E293B),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (details?.businessLocation != null) ...[
+                                InkWell(
+                                  onTap: () => ref
+                                      .read(cardViewModelProvider.notifier)
+                                      .clearBusinessLocation(),
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFEF2F2),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: AppColors.primaryRed
+                                            .withValues(alpha: 0.35),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Clear',
+                                      style: AppFonts.poppins(
+                                        color: AppColors.primaryRed,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              InkWell(
+                                onTap: openPicker,
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: AppColors.primaryRed
+                                          .withValues(alpha: 0.45),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    'Edit',
+                                    style: AppFonts.poppins(
+                                      color: AppColors.primaryRed,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      InkWell(
+                        onTap: openPicker,
+                        borderRadius: BorderRadius.circular(10),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFCF0F0),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.near_me_outlined,
+                                color: Color(0xFFD32F2F),
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Pinned Map Location',
+                                    style: AppFonts.poppins(
+                                      fontSize: 10,
+                                      color: const Color(0xFFAAAAAA),
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    summaryText,
+                                    style: AppFonts.poppins(
+                                      fontSize: 13.5,
+                                      color: const Color(0xFF1A1A1A),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(
+                              Icons.chevron_right,
+                              color: Color(0xFF94A3B8),
+                              size: 18,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+
+            Builder(
+              builder: (context) {
+                final card = ref.watch(cardViewModelProvider).currentCard;
+                if (card == null ||
+                    card.isOrganization ||
+                    !ref.watch(cardSearchSettingsProvider).isCardEnabled(card)) {
+                  return const SizedBox.shrink();
+                }
+                return Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: CardProfessionsSection(
+                    activeCard: card,
+                    colors: colors,
+                  ),
+                );
+              },
             ),
 
             const SizedBox(height: 24),
@@ -802,6 +996,9 @@ class _ManageCardEditAllScreenState extends ConsumerState<ManageCardEditAllScree
             if (_companyOffices.isNotEmpty) ...[
               _buildInputLabel('Select Company City / Office', colors),
               DropdownButtonFormField<String>(
+                key: ValueKey(
+                  'company_office_${(_controllers['companyPincode'] as TextEditingController).text}_${_companyOffices.length}_$_selectedCompanyOfficeIndex',
+                ),
                 initialValue: _selectedCompanyOfficeIndex,
                 dropdownColor: colors.panel,
                 style: AppFonts.poppins(color: colors.text, fontSize: 14),

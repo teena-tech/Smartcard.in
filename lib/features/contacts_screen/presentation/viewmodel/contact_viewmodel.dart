@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +16,7 @@ import 'package:smartcard_flutter/core/services/contact_saver_service.dart';
 import 'package:smartcard_flutter/core/services/backend_sync_service.dart';
 import 'package:smartcard_flutter/core/services/export_service.dart';
 import 'package:smartcard_flutter/core/services/firebase_contact_sync_service.dart';
+import 'package:smartcard_flutter/core/services/location_helper.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/core/utils/phone_normalizer.dart';
 import 'package:smartcard_flutter/core/utils/company_normalizer.dart';
@@ -35,6 +38,7 @@ class ContactState {
   final int cachedMatchedCount;
   final int cachedScannedCount;
   final int cachedPhoneCount;
+  final bool hasLoadedContacts;
 
   const ContactState({
     this.allContacts = const [],
@@ -50,16 +54,34 @@ class ContactState {
     this.cachedMatchedCount = 0,
     this.cachedScannedCount = 0,
     this.cachedPhoneCount = 0,
+    this.hasLoadedContacts = false,
   });
 
   List<ScannedContactModel> get contacts => filteredContacts;
-  int get scannedContactsCount => scannedContacts.isNotEmpty ? scannedContacts.length : cachedScannedCount;
+  int get scannedContactsCount => hasLoadedContacts
+      ? scannedContacts.length
+      : (scannedContacts.isNotEmpty ? scannedContacts.length : cachedScannedCount);
 }
 
 class ContactViewModel extends Notifier<ContactState> {
+  bool _attached = false;
+  bool _initialized = false;
+
+  ContactViewModel() {
+    _ensureInitialized();
+  }
+
+  void _ensureInitialized() {
+    if (_initialized) return;
+    _initialized = true;
+    _initViewModel();
+  }
+
   @override
   ContactState build() {
-    _initViewModel();
+    _attached = true;
+    ref.onDispose(() => _attached = false);
+    _ensureInitialized();
     return _buildState();
   }
 
@@ -78,10 +100,12 @@ class ContactViewModel extends Notifier<ContactState> {
       cachedMatchedCount: _cachedMatchedCount,
       cachedScannedCount: _cachedScannedCount,
       cachedPhoneCount: _cachedPhoneCount,
+      hasLoadedContacts: _hasLoadedContacts,
     );
   }
 
   void _notify() {
+    if (!_attached) return;
     state = _buildState();
   }
   final ContactRepository _repository = ContactRepository();
@@ -98,6 +122,11 @@ class ContactViewModel extends Notifier<ContactState> {
   bool _isLoading = false;
   bool _isRefreshing = false;
   bool _isMatchingPhones = false;
+  bool _hasLoadedContacts = false;
+  bool _didAttemptFirebaseRestore = false;
+  Future<void>? _inFlightBackendLoad;
+  String? _ownUserId;
+  Set<String> _ownNormalizedPhones = {};
   DateTime? _lastMatchTimestamp;
   String _searchQuery = '';
   String _activeFilter = 'All'; // Default to 'All' so all synced & phone contacts show initially
@@ -123,6 +152,7 @@ class ContactViewModel extends Notifier<ContactState> {
       if (hiveScans.isNotEmpty || hiveSmart.isNotEmpty) {
         _allContacts = _deduplicateScannedContacts([...hiveScans, ...hiveSmart]);
         _recomputeCounts();
+        _applyFilters();
       }
     } catch (e) {
       debugPrint('⚠️ ContactViewModel Hive initial load warning: $e');
@@ -180,10 +210,81 @@ class ContactViewModel extends Notifier<ContactState> {
   }
 
   Future<void> _initAndLoad() async {
-    await _loadLifetimeScanCount();
-    await _loadSqliteContacts();
+    try {
+      await _refreshCurrentUserIdentity();
+      final uid = _ownUserId;
+      if (uid != null && uid.isNotEmpty) {
+        final switched = await SqliteDatabase.ensureActiveUserScope(uid);
+        if (switched) {
+          _allContacts = [];
+          _smartCardContacts = [];
+          _scannedContacts = [];
+          _filteredContacts = [];
+          _hasLoadedContacts = false;
+          _didAttemptFirebaseRestore = false;
+          _cachedMatchedCount = 0;
+          _cachedScannedCount = 0;
+          _cachedPhoneCount = 0;
+          _globalMemoryContacts = null;
+          _globalCachedSmartCardCount = 0;
+          _globalCachedScannedCount = 0;
+          _globalCachedPhoneCount = 0;
+          _notify();
+        }
+      }
+    } catch (_) {}
+
+    await Future.wait([
+      _loadLifetimeScanCount(),
+      _loadSqliteContacts(),
+    ]);
     await loadContactsFromBackend();
-    await matchPhoneContactsWithServer(force: false);
+  }
+
+  Future<void> _refreshCurrentUserIdentity() async {
+    String? uid;
+    try {
+      const storage = FlutterSecureStorage();
+      uid = await storage.read(key: 'user_id');
+    } catch (_) {}
+
+    final ownPhones = <String>{};
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (uid == null || uid.trim().isEmpty) {
+        uid = prefs.getString('user_id') ?? prefs.getString('auth_user_id');
+      }
+
+      final rawProfile = prefs.getString('cached_user_profile');
+      if (rawProfile != null && rawProfile.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(rawProfile);
+          if (decoded is Map) {
+            final profId = decoded['id']?.toString().trim() ??
+                decoded['user_id']?.toString().trim() ??
+                '';
+            if ((uid == null || uid.trim().isEmpty) && profId.isNotEmpty) {
+              uid = profId;
+            }
+            for (final key in const [
+              'phone',
+              'mobile',
+              'alternative_phone',
+              'alternativePhone',
+              'whatsapp',
+              'whatsApp',
+            ]) {
+              final rawPhone = decoded[key]?.toString().trim() ?? '';
+              final p10 = PhoneNormalizer.last10(rawPhone);
+              if (p10.length >= 7) ownPhones.add(p10);
+            }
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+
+    _ownUserId = uid?.trim();
+    _ownNormalizedPhones = ownPhones;
   }
 
   List<ScannedContactModel> get contacts => _filteredContacts;
@@ -202,6 +303,72 @@ class ContactViewModel extends Notifier<ContactState> {
   int _cachedPhoneCount = 0;
   int _cachedScannedCount = 0;
 
+  static const Set<String> _genuineScanSources = {
+    'scan',
+    'scanned',
+    'card_scan',
+    'business_card',
+    'ocr',
+    'qr',
+    'nfc',
+  };
+
+  static bool isScannedContactRecord(ScannedContactModel c) {
+    if (c.id.startsWith('phone_') ||
+        c.id.startsWith('matched_') ||
+        c.id.startsWith('smart_')) {
+      return false;
+    }
+    final src = (c.source ?? '').trim().toLowerCase();
+    if (src == 'phone' || src == 'smart_card') {
+      return false;
+    }
+    if (_genuineScanSources.contains(src) || c.id.startsWith('scan_')) {
+      return true;
+    }
+    return c.imagePath != null && c.imagePath!.trim().isNotEmpty;
+  }
+
+  static Iterable<String> _allContactPhones(ScannedContactModel c) sync* {
+    if (c.phone.trim().isNotEmpty) yield c.phone;
+    if (c.alternativePhone != null && c.alternativePhone!.trim().isNotEmpty) {
+      yield c.alternativePhone!;
+    }
+    for (final ap in c.additionalPhones) {
+      if (ap.trim().isNotEmpty) yield ap;
+    }
+  }
+
+  bool _isOwnUserMatch(String? userId, String? matchedPhone, String? matchedTenDigit) {
+    final uid = (userId ?? '').trim();
+    if (_ownUserId != null && _ownUserId!.isNotEmpty && uid == _ownUserId) {
+      return true;
+    }
+    final ten = PhoneNormalizer.last10(matchedTenDigit ?? '');
+    if (ten.length >= 7 && _ownNormalizedPhones.contains(ten)) return true;
+    final p10 = PhoneNormalizer.last10(matchedPhone ?? '');
+    if (p10.length >= 7 && _ownNormalizedPhones.contains(p10)) return true;
+    return false;
+  }
+
+  bool _isOwnMatchedEntry(ScannedContactModel c) {
+    if (!c.id.startsWith('matched_')) return false;
+    final uid = (c.matchedUserId ?? '').trim();
+    if (_ownUserId != null && _ownUserId!.isNotEmpty &&
+        (uid == _ownUserId || c.id == 'matched_${_ownUserId!}')) {
+      return true;
+    }
+    return _allContactPhones(c).any((p) {
+      final p10 = PhoneNormalizer.last10(p);
+      return p10.length >= 7 && _ownNormalizedPhones.contains(p10);
+    });
+  }
+
+  void _persistHiveSnapshots() {
+    HiveScanDatabase.saveAllScannedRecords(_scannedContacts);
+    HiveScanDatabase.saveAllSmartCardRecords(_smartCardContacts);
+  }
+
   void _recomputeCounts() {
     int matched = 0;
     int phone = 0;
@@ -209,29 +376,49 @@ class ContactViewModel extends Notifier<ContactState> {
     final List<ScannedContactModel> smartList = [];
     final List<ScannedContactModel> scanList = [];
 
+    final Set<String> seenSmartUserIds = {};
+    final Set<String> seenSmartPhones = {};
+    final Set<String> seenSmartIds = {};
+    final Set<String> seenScanKeys = {};
+
     for (final c in _allContacts) {
-      final bool isPurePhone = c.source == 'phone' || c.id.startsWith('phone_');
-      if (isPurePhone) {
+      if (_isOwnMatchedEntry(c)) continue;
+
+      final bool isLocalPhone = c.id.startsWith('phone_');
+      if (isLocalPhone || c.source == 'phone') {
         phone++;
       }
+
       if (c.isSmartCardUser) {
-        matched++;
-        smartList.add(c);
+        final uid = (c.matchedUserId ?? '').trim();
+        final bool hasUid = uid.isNotEmpty && uid.toLowerCase() != 'null';
+        final phones10 = _allContactPhones(c)
+            .map(PhoneNormalizer.last10)
+            .where((p) => p.length >= 7)
+            .toList();
+
+        final bool alreadySeen =
+            (hasUid && seenSmartUserIds.contains(uid)) ||
+            phones10.any(seenSmartPhones.contains) ||
+            (!hasUid && phones10.isEmpty && seenSmartIds.contains(c.id));
+
+        if (!alreadySeen) {
+          if (hasUid) seenSmartUserIds.add(uid);
+          seenSmartPhones.addAll(phones10);
+          seenSmartIds.add(c.id);
+          matched++;
+          smartList.add(c);
+        }
+        // Keep SmartCard users exclusively in the Smart Card tab (prevents SmartCard <-> Scans duplication)
+        continue;
       }
 
-      // Identify scanned business cards / OCR scans:
-      if (!isPurePhone) {
-        final src = (c.source ?? '').toLowerCase();
-        final bool isScannedCard = src.contains('ocr') ||
-            src.contains('business_card') ||
-            src.contains('scan') ||
-            src == 'scanned' ||
-            src == 'card_scan' ||
-            c.id.startsWith('scan_') ||
-            (c.imagePath != null &&
-                c.imagePath!.trim().isNotEmpty &&
-                c.imagePath!.trim().toLowerCase() != 'null');
-        if (isScannedCard) {
+      // Include only genuine scanned visiting/business/OCR cards (excludes legacy 'phone' rows)
+      if (isScannedContactRecord(c)) {
+        final p10 = PhoneNormalizer.last10(c.phone);
+        final compKey = c.company.trim().toLowerCase();
+        final scanKey = p10.length >= 7 ? '$p10|$compKey' : 'id:${c.id}';
+        if (seenScanKeys.add(scanKey)) {
           scanned++;
           scanList.add(c);
         }
@@ -242,14 +429,10 @@ class ContactViewModel extends Notifier<ContactState> {
     _scannedContacts = scanList;
     _dataVersion++;
 
-    // Preserve valid count while loading/refreshing to avoid 0 flickering
-    if (matched > 0) {
+    if (_hasLoadedContacts || matched > 0) {
       _cachedMatchedCount = matched;
-    } else if (!_isLoading && !_isRefreshing && _allContacts.isNotEmpty) {
-      _cachedMatchedCount = 0;
     }
-
-    if (scanned > 0 || (!_isLoading && !_isRefreshing)) {
+    if (_hasLoadedContacts || scanned > 0) {
       _cachedScannedCount = scanned;
     }
 
@@ -269,13 +452,13 @@ class ContactViewModel extends Notifier<ContactState> {
   Future<void> _saveCachedCountsToStorage() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (_cachedMatchedCount > 0) {
+      if (_hasLoadedContacts || _cachedMatchedCount > 0) {
         await prefs.setInt('cached_smart_card_count_v1', _cachedMatchedCount);
       }
-      if (_cachedScannedCount > 0) {
+      if (_hasLoadedContacts || _cachedScannedCount > 0) {
         await prefs.setInt('cached_scanned_count_v1', _cachedScannedCount);
       }
-      if (_cachedPhoneCount > 0) {
+      if (_hasLoadedContacts || _cachedPhoneCount > 0) {
         await prefs.setInt('cached_phone_count_v1', _cachedPhoneCount);
       }
     } catch (_) {}
@@ -285,17 +468,21 @@ class ContactViewModel extends Notifier<ContactState> {
   int get phoneContactsCount => _cachedPhoneCount;
   int get matchedContactsCount => _cachedMatchedCount;
   int get smartCardContactsCount {
+    if (_hasLoadedContacts) return _smartCardContacts.length;
     if (_smartCardContacts.isNotEmpty) return _smartCardContacts.length;
-    final liveMatches = _allContacts.where((c) => c.isSmartCardUser).length;
-    if (liveMatches > 0) return liveMatches;
     if (_cachedMatchedCount > 0) return _cachedMatchedCount;
-    if (_globalCachedSmartCardCount > 0) return _globalCachedSmartCardCount;
-    return 0;
+    return _globalCachedSmartCardCount;
   }
-  int get scannedContactsCount => _scannedContacts.length;
+
+  int get scannedContactsCount {
+    if (_hasLoadedContacts) return _scannedContacts.length;
+    if (_scannedContacts.isNotEmpty) return _scannedContacts.length;
+    if (_cachedScannedCount > 0) return _cachedScannedCount;
+    return _globalCachedScannedCount;
+  }
   int get lifetimeScanCount => scannedContactsCount > _lifetimeScanCount ? scannedContactsCount : _lifetimeScanCount;
 
-  /// Records a scan event instantly and persists across app restarts
+  /// Records a scan event instantly and persists across app restarts + server DB
   Future<void> recordScan() async {
     _lifetimeScanCount++;
     if (_cachedScannedCount > _lifetimeScanCount) {
@@ -303,6 +490,7 @@ class ContactViewModel extends Notifier<ContactState> {
     }
     await _saveLifetimeScanCount(_lifetimeScanCount);
     _notify();
+    BackendSyncService().syncScanCountToServer(_lifetimeScanCount).catchError((_) => false);
   }
 
   Future<void> _loadLifetimeScanCount() async {
@@ -324,6 +512,14 @@ class ContactViewModel extends Notifier<ContactState> {
 
       _lifetimeScanCount = maxLoaded;
       _notify();
+
+      // Merge with server-side persistent lifetime scan count (MAX of local and server)
+      BackendSyncService().fetchLifetimeScanCount().then((serverCount) async {
+        if (serverCount > _lifetimeScanCount) {
+          await _saveLifetimeScanCount(serverCount);
+          _notify();
+        }
+      }).catchError((_) {});
     } catch (_) {}
   }
 
@@ -463,12 +659,15 @@ class ContactViewModel extends Notifier<ContactState> {
         }
       }
 
-      // Check for exact profile match: same phone + same company + same name
-      // This merges scanned records with server match/device records of the same profile
+      // Check for exact profile match within the same record domain (Scan vs Phone/Matched)
+      // so phone/matched contacts NEVER swallow scanned cards and reduce the Scans count.
+      final bool isScanRecord = isScannedContactRecord(c);
       final cleanPhone = PhoneNormalizer.last10(c.phone);
       final cleanComp = c.company.trim().toLowerCase();
       final cleanName = c.name.trim().toLowerCase();
-      final profileKey = cleanPhone.length >= 7 ? '$cleanPhone|$cleanComp|$cleanName' : '';
+      final profileKey = cleanPhone.length >= 7
+          ? '${isScanRecord ? 'S' : 'P'}|$cleanPhone|$cleanComp|$cleanName'
+          : '';
 
       if (profileKey.isNotEmpty && seenProfileKeyMap.containsKey(profileKey)) {
         final existingIdx = seenProfileKeyMap[profileKey]!;
@@ -521,10 +720,8 @@ class ContactViewModel extends Notifier<ContactState> {
     final p10 = PhoneNormalizer.last10(phone);
     if (p10.length < 7) return null;
     for (final c in _allContacts) {
-      if (PhoneNormalizer.isSame(c.phone, phone)) return c;
-      if (c.alternativePhone != null && PhoneNormalizer.isSame(c.alternativePhone!, phone)) return c;
-      for (final ap in c.additionalPhones) {
-        if (PhoneNormalizer.isSame(ap, phone)) return c;
+      if (_allContactPhones(c).any((p) => PhoneNormalizer.isSame(p, phone))) {
+        return c;
       }
     }
     return null;
@@ -534,14 +731,9 @@ class ContactViewModel extends Notifier<ContactState> {
   List<ScannedContactModel> getContactsForPhone(String phone) {
     final p10 = PhoneNormalizer.last10(phone);
     if (p10.length < 7) return [];
-    return _allContacts.where((c) {
-      if (PhoneNormalizer.last10(c.phone) == p10) return true;
-      if (c.alternativePhone != null && PhoneNormalizer.last10(c.alternativePhone!) == p10) return true;
-      for (final ap in c.additionalPhones) {
-        if (PhoneNormalizer.last10(ap) == p10) return true;
-      }
-      return false;
-    }).toList();
+    return _allContacts
+        .where((c) => _allContactPhones(c).any((p) => PhoneNormalizer.last10(p) == p10))
+        .toList();
   }
 
   /// Saves [incoming] as a brand-new independent record (different company, same phone).
@@ -641,6 +833,9 @@ class ContactViewModel extends Notifier<ContactState> {
   Future<void> _loadSqliteContacts() async {
     final seq = ++_sqliteLoadSequence;
     try {
+      if (_ownUserId == null && _ownNormalizedPhones.isEmpty) {
+        await _refreshCurrentUserIdentity();
+      }
       final cached = await SqliteDatabase.getAllContactsAsync();
       final hiveScans = HiveScanDatabase.getAllScannedRecords();
       final hiveSmart = HiveScanDatabase.getAllSmartCardRecords();
@@ -648,22 +843,16 @@ class ContactViewModel extends Notifier<ContactState> {
       final combined = _deduplicateScannedContacts([...cached, ...hiveScans, ...hiveSmart]);
       if (combined.isNotEmpty) {
         if (seq != _sqliteLoadSequence) return;
-        combined.removeWhere((c) => _deletingIds.contains(c.id));
+        combined.removeWhere((c) => _deletingIds.contains(c.id) || _isOwnMatchedEntry(c));
         _allContacts = combined;
         _allContacts.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        _hasLoadedContacts = true;
         _recomputeCounts();
         _isLoading = false;
         _applyFilters();
         _precacheMatchedImages();
         _notify();
-
-        // Dual persistence: ensure all scans and smart cards exist in Hive
-        if (_scannedContacts.isNotEmpty) {
-          HiveScanDatabase.saveAllScannedRecords(_scannedContacts);
-        }
-        if (_smartCardContacts.isNotEmpty) {
-          HiveScanDatabase.saveAllSmartCardRecords(_smartCardContacts);
-        }
+        _persistHiveSnapshots();
       }
     } catch (e) {
       debugPrint('Error loading SQLite contacts: $e');
@@ -691,18 +880,33 @@ class ContactViewModel extends Notifier<ContactState> {
     });
   }
 
-  Future<void> loadContactsFromBackend({int page = 1}) async {
+  Future<void> loadContactsFromBackend({int page = 1}) {
+    if (_inFlightBackendLoad != null) {
+      return _inFlightBackendLoad!;
+    }
+    final future = _performLoadContactsFromBackend(page: page);
+    _inFlightBackendLoad = future;
+    future.whenComplete(() {
+      if (identical(_inFlightBackendLoad, future)) {
+        _inFlightBackendLoad = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _performLoadContactsFromBackend({int page = 1}) async {
     if (_allContacts.isEmpty) {
       _isLoading = true;
+      _notify();
     } else {
       _isRefreshing = true;
     }
-    _notify();
 
     try {
+      await _refreshCurrentUserIdentity();
       await _flushPendingDeletions();
 
-      final rawContacts = await _repository.getContacts(page: page, limit: 100);
+      final rawContacts = await _repository.getContacts(page: page, limit: 500);
       final serverContacts = <ScannedContactModel>[];
 
       for (final item in rawContacts) {
@@ -732,30 +936,76 @@ class ContactViewModel extends Notifier<ContactState> {
       await SqliteDatabase.reconcileSmartCardContacts(safeServerContacts);
 
       final cached = await SqliteDatabase.getAllContactsAsync();
-      final hiveScans = HiveScanDatabase.getAllScannedRecords();
-      final hiveSmart = HiveScanDatabase.getAllSmartCardRecords();
-      _allContacts = _deduplicateScannedContacts([...cached, ...hiveScans, ...hiveSmart]);
+      // Only retain unsynced local Hive scans so server-deleted records never resurrect from Hive
+      final unsyncedHiveScans = HiveScanDatabase.getAllScannedRecords()
+          .where((c) => c.syncStatus == 'pending' || c.id.startsWith('scan_'))
+          .toList();
+      final merged = _deduplicateScannedContacts([...cached, ...unsyncedHiveScans])
+          .where((c) => !_deletingIds.contains(c.id) && !_isOwnMatchedEntry(c))
+          .toList();
+      _allContacts = merged;
       _allContacts.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      _recomputeCounts();
-      if (_smartCardContacts.isNotEmpty) {
-        HiveScanDatabase.saveAllSmartCardRecords(_smartCardContacts);
-      }
-      // Bulk sync local Hive scans to Firebase Firestore & restore any missing ones
+
+      // Keep Firestore backup updated for genuine scans, and restore ONLY during empty recovery
       try {
-        FirebaseContactSyncService().syncAllLocalScansToFirebase();
-        final restored = await FirebaseContactSyncService().restoreContactsFromFirebase();
-        if (restored.isNotEmpty) {
-          final refreshedHive = HiveScanDatabase.getAllScannedRecords();
-          _allContacts = _deduplicateScannedContacts([..._allContacts, ...refreshedHive]);
-          _allContacts.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-          _recomputeCounts();
+        unawaited(FirebaseContactSyncService().syncAllLocalScansToFirebase());
+        final hasExistingScans = _allContacts.any(isScannedContactRecord);
+        if (!_didAttemptFirebaseRestore && safeServerContacts.isEmpty && !hasExistingScans) {
+          _didAttemptFirebaseRestore = true;
+          final restored = await FirebaseContactSyncService().restoreContactsFromFirebase();
+          if (restored.isNotEmpty) {
+            final refreshedHive = HiveScanDatabase.getAllScannedRecords();
+            _allContacts = _deduplicateScannedContacts([..._allContacts, ...refreshedHive])
+                .where((c) => !_deletingIds.contains(c.id) && !_isOwnMatchedEntry(c))
+                .toList();
+            _allContacts.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+          }
         }
       } catch (e) {
         debugPrint('⚠️ Firebase sync/restore during load error: $e');
       }
 
+      // Restore favorites from server favorites sync record after uninstall/reinstall
+      ({
+        Set<String> deviceIds,
+        Set<int> cardIds,
+        Set<String> phoneDigits,
+        Set<String> emails,
+      })? remoteFavs;
+      try {
+        remoteFavs = await BackendSyncService().fetchFavoritesFromServer();
+        if (remoteFavs != null) {
+          for (int i = 0; i < _allContacts.length; i++) {
+            final c = _allContacts[i];
+            if (c.isFavorite) continue;
+            final cid = int.tryParse(c.id);
+            final p10 = PhoneNormalizer.last10(c.phone);
+            final cleanEmail = c.email.trim().toLowerCase();
+            final bool matchId = cid != null && remoteFavs.cardIds.contains(cid);
+            final bool matchDevId = c.deviceContactId != null &&
+                remoteFavs.deviceIds.contains(c.deviceContactId);
+            final bool matchPhone =
+                p10.length >= 7 && remoteFavs.phoneDigits.contains(p10);
+            final bool matchEmail =
+                cleanEmail.isNotEmpty && remoteFavs.emails.contains(cleanEmail);
+            if (matchId || matchDevId || matchPhone || matchEmail) {
+              final favUpdated = c.copyWith(isFavorite: true);
+              _allContacts[i] = favUpdated;
+              unawaited(SqliteDatabase.saveContact(favUpdated));
+            }
+          }
+        }
+      } catch (_) {}
+
+      _hasLoadedContacts = true;
+      _recomputeCounts();
+      _persistHiveSnapshots();
+
       await _saveLifetimeScanCount(scannedContactsCount);
       _applyFilters();
+
+      // Retroactively sync any local scanned cards / local favorite changes not yet in server PostgreSQL
+      unawaited(_syncMissingLocalScansAndFavoritesToServer(safeServerContacts, remoteFavs));
     } catch (e) {
       debugPrint('Error loading contacts from backend: $e');
       await _loadSqliteContacts();
@@ -819,6 +1069,113 @@ class ContactViewModel extends Notifier<ContactState> {
   // PHONE MATCHING WITH BACKEND (Batched & Persisted)
   // ---------------------------------------------
 
+  static String? _firstNonNullString(Iterable<dynamic> candidates) {
+    for (final c in candidates) {
+      final str = c?.toString().trim() ?? '';
+      if (str.isNotEmpty && str.toLowerCase() != 'null') {
+        return str;
+      }
+    }
+    return null;
+  }
+
+  static String? _resolveMatchedImage(Map<String, dynamic> itm) {
+    final direct = _firstNonNullString([
+      itm['profileImage'],
+      itm['profile_image'],
+      itm['profileImageName'],
+      itm['profile_image_name'],
+      itm['matched_profile_image'],
+      itm['matchedProfileImage'],
+      itm['user_image'],
+      itm['userImage'],
+      itm['user_photo'],
+      itm['userPhoto'],
+      itm['avatar'],
+      itm['image'],
+      itm['photo'],
+      itm['logo'],
+      itm['company_logo'],
+      itm['companyLogo'],
+    ]);
+    if (direct != null) return direct;
+
+    final cardsList = (itm['cards'] as Iterable?) ?? (itm['matchedCards'] as Iterable?);
+    if (cardsList == null) return null;
+
+    for (final card in cardsList) {
+      if (card is! Map) continue;
+      final cardImg = _firstNonNullString([
+        card['profileImageName'],
+        card['profile_image_name'],
+        card['profileImage'],
+        card['profile_image'],
+        card['user_image'],
+        card['userImage'],
+        card['user_photo'],
+        card['userPhoto'],
+        card['avatar'],
+        card['image'],
+        card['photo'],
+        card['logo'],
+        card['company_logo'],
+        card['companyLogo'],
+        card['front_image'],
+        card['card_image'],
+        card['image_url'],
+        card['url'],
+      ]);
+      if (cardImg != null) return cardImg;
+    }
+    return null;
+  }
+
+  static List<Map<String, dynamic>>? _parseMatchedCards(Map<String, dynamic> item) {
+    final raw = (item['cards'] as Iterable?) ?? (item['matchedCards'] as Iterable?);
+    return raw?.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  static int? _parseCardCount(Map<String, dynamic> item) {
+    final raw = item['cardCount'];
+    return raw is int ? raw : int.tryParse(raw?.toString() ?? '');
+  }
+
+  static BusinessLocationData? _extractMatchedLocation(
+    Map<String, dynamic> item,
+    List<Map<String, dynamic>>? cards,
+  ) {
+    final direct = BusinessLocationData.fromJson(item);
+    if (direct != null) return direct;
+    if (cards != null) {
+      for (final card in cards) {
+        final loc = BusinessLocationData.fromJson(card);
+        if (loc != null) return loc;
+      }
+    }
+    return null;
+  }
+
+  Future<void> updateContactBusinessLocation(
+    String contactId,
+    BusinessLocationData location,
+  ) async {
+    final idx = _allContacts.indexWhere((c) => c.id == contactId);
+    if (idx == -1) return;
+    final current = _allContacts[idx];
+    if (current.businessLocation == location) return;
+    final updated = current.copyWith(
+      businessLocation: location,
+      address: current.address.trim().isNotEmpty ? current.address : location.address,
+      company: current.company.trim().isNotEmpty ? current.company : location.businessName,
+    );
+    _allContacts[idx] = updated;
+    await SqliteDatabase.saveContact(updated);
+    _recomputeCounts();
+    _persistHiveSnapshots();
+    _applyFilters();
+    _notify();
+  }
+
   Future<void> matchPhoneContactsWithServer({
     bool force = false,
     List<String>? devicePhones,
@@ -837,15 +1194,30 @@ class ContactViewModel extends Notifier<ContactState> {
     _notify();
 
     try {
-      final phoneNumbers = _allContacts
-          .map((c) => c.phone.trim())
-          .where((p) => p.isNotEmpty)
-          .toSet();
+      await _refreshCurrentUserIdentity();
+
+      final phoneNumbers = <String>{};
+      final devicePhoneTenSet = <String>{};
+
+      for (final c in _allContacts) {
+        if (_isOwnMatchedEntry(c)) continue;
+        for (final p in _allContactPhones(c)) {
+          final cleaned = p.trim();
+          final p10 = PhoneNormalizer.last10(cleaned);
+          if (cleaned.isNotEmpty && !_ownNormalizedPhones.contains(p10)) {
+            phoneNumbers.add(cleaned);
+          }
+        }
+      }
 
       if (devicePhones != null) {
         for (final p in devicePhones) {
           final cleaned = p.trim();
-          if (cleaned.isNotEmpty) phoneNumbers.add(cleaned);
+          if (cleaned.isEmpty) continue;
+          final p10 = PhoneNormalizer.last10(cleaned);
+          if (_ownNormalizedPhones.contains(p10)) continue;
+          phoneNumbers.add(cleaned);
+          if (p10.length >= 7) devicePhoneTenSet.add(p10);
         }
       }
 
@@ -871,164 +1243,190 @@ class ContactViewModel extends Notifier<ContactState> {
         }
       }
 
-      if (rawMatches.isEmpty) {
+      final bool hasDevicePhones = devicePhones != null && devicePhones.isNotEmpty;
+      if (hasDevicePhones) {
         _lastMatchTimestamp = DateTime.now();
-        return;
       }
+      if (rawMatches.isEmpty) return;
+
+      final pendingTombstones = await SqliteDatabase.getPendingDeletionTombstonesAsync();
+      final pendingDeletionIds = pendingTombstones
+          .map((t) => (t['id'] ?? '').trim())
+          .where((id) => id.isNotEmpty)
+          .toSet();
 
       bool updatedAny = false;
+      final Map<String, ScannedContactModel> byId = {
+        for (final c in _allContacts) c.id: c,
+      };
 
       for (final item in rawMatches) {
-        if (item is Map<String, dynamic>) {
-          final matchedPhone = item['matchedPhone']?.toString() ?? '';
-          final matchedTenDigit = item['matchedTenDigit']?.toString() ?? '';
+        if (item is! Map<String, dynamic>) continue;
 
-          if (matchedPhone.isEmpty && matchedTenDigit.isEmpty) continue;
+        final matchedPhone = item['matchedPhone']?.toString().trim() ?? '';
+        final matchedTenDigit = item['matchedTenDigit']?.toString().trim() ?? '';
+        final itemUserId = item['userId']?.toString().trim() ?? '';
 
-          final contactsToUpdate = _allContacts.where((c) {
-            final p = _phone(c.phone);
-            return (matchedTenDigit.isNotEmpty && p.endsWith(matchedTenDigit)) ||
-                   (matchedPhone.isNotEmpty && _phoneMatch(c.phone, matchedPhone));
-          }).toList();
+        if (matchedPhone.isEmpty && matchedTenDigit.isEmpty) continue;
+        if (_isOwnUserMatch(itemUserId, matchedPhone, matchedTenDigit)) continue;
 
-          String? resolveMatchedImage(Map<String, dynamic> itm) {
-            final candidates = [
-              itm['profileImage'],
-              itm['profile_image'],
-              itm['profileImageName'],
-              itm['profile_image_name'],
-              itm['matched_profile_image'],
-              itm['matchedProfileImage'],
-              itm['user_image'],
-              itm['userImage'],
-              itm['user_photo'],
-              itm['userPhoto'],
-              itm['avatar'],
-              itm['image'],
-              itm['photo'],
-              itm['logo'],
-              itm['company_logo'],
-              itm['companyLogo'],
-            ];
-            for (final c in candidates) {
-              if (c != null && c.toString().trim().isNotEmpty && c.toString().trim().toLowerCase() != 'null') {
-                return c.toString().trim();
-              }
-            }
-
-            final cardsList = (itm['cards'] as Iterable?) ?? (itm['matchedCards'] as Iterable?);
-            if (cardsList != null) {
-              for (final card in cardsList) {
-                if (card is Map) {
-                  final cardCandidates = [
-                    card['profileImageName'],
-                    card['profile_image_name'],
-                    card['profileImage'],
-                    card['profile_image'],
-                    card['user_image'],
-                    card['userImage'],
-                    card['user_photo'],
-                    card['userPhoto'],
-                    card['avatar'],
-                    card['image'],
-                    card['photo'],
-                    card['logo'],
-                    card['company_logo'],
-                    card['companyLogo'],
-                    card['front_image'],
-                    card['card_image'],
-                    card['image_url'],
-                    card['url'],
-                  ];
-                  for (final c in cardCandidates) {
-                    if (c != null && c.toString().trim().isNotEmpty && c.toString().trim().toLowerCase() != 'null') {
-                      return c.toString().trim();
-                    }
-                  }
-                }
-              }
-            }
-            return null;
+        final contactsToUpdate = byId.values.where((c) {
+          if (itemUserId.isNotEmpty && (c.matchedUserId?.trim() ?? '') == itemUserId) {
+            return true;
           }
+          return _allContactPhones(c).any((cp) {
+            final digits = _phone(cp);
+            return (matchedTenDigit.isNotEmpty && digits.endsWith(matchedTenDigit)) ||
+                (matchedPhone.isNotEmpty && _phoneMatch(cp, matchedPhone));
+          });
+        }).toList();
 
-          final resolvedProfileImg = resolveMatchedImage(item);
-          final resolvedCompanyName = item['company']?.toString().trim().isNotEmpty == true
-              ? item['company'].toString().trim()
-              : (item['companyName']?.toString().trim().isNotEmpty == true ? item['companyName'].toString().trim() : '');
+        final resolvedProfileImg = _resolveMatchedImage(item);
+        final resolvedCompanyName = _firstNonNullString([item['company'], item['companyName']]) ?? '';
+        final resolvedCards = _parseMatchedCards(item);
+        final resolvedCardCount = _parseCardCount(item);
+        final resolvedProfessions = <String>{
+          if (item['professions'] is List)
+            ...(item['professions'] as List)
+                .map((p) => p?.toString().trim() ?? '')
+                .where((p) => p.isNotEmpty && p.toLowerCase() != 'null'),
+          if (resolvedCards != null)
+            for (final card in resolvedCards)
+              if (card['professions'] is List)
+                ...(card['professions'] as List)
+                    .map((p) => p?.toString().trim() ?? '')
+                    .where((p) => p.isNotEmpty && p.toLowerCase() != 'null'),
+        }.toList();
+        final resolvedCategory = _firstNonNullString([item['category']]);
+        final resolvedDesignation = _firstNonNullString([item['designation'], item['category']]);
+        final resolvedCardUrl = _firstNonNullString([item['cardUrl']]);
+        final resolvedAddress = _firstNonNullString([item['address']]) ?? '';
+        final resolvedDistrict = _firstNonNullString([item['district'], item['city']]);
+        final resolvedState = _firstNonNullString([item['state']]);
+        final resolvedPincode = _firstNonNullString([item['pincode'], item['pin_code']]);
+        final resolvedLocation = _extractMatchedLocation(item, resolvedCards);
 
-          final resolvedDevContactId = phoneToDevIdMap != null
-              ? (phoneToDevIdMap[matchedTenDigit] ??
-                  phoneToDevIdMap[matchedPhone] ??
-                  phoneToDevIdMap[_phone(matchedPhone)])
-              : null;
+        final resolvedName = _firstNonNullString([item['name'], item['displayName']]);
+        final resolvedEmail = _firstNonNullString([item['email']]);
+        final resolvedWebsite = _firstNonNullString([item['website'], item['websiteUrl']]);
+        final resolvedDevContactId = phoneToDevIdMap != null
+            ? (phoneToDevIdMap[matchedTenDigit] ??
+                phoneToDevIdMap[matchedPhone] ??
+                phoneToDevIdMap[_phone(matchedPhone)])
+            : null;
 
-          if (contactsToUpdate.isNotEmpty) {
-            for (final contact in contactsToUpdate) {
-              final updated = contact.copyWith(
-                isMatched: true,
-                deviceContactId: contact.deviceContactId ?? resolvedDevContactId,
-                company: resolvedCompanyName.isNotEmpty ? resolvedCompanyName : contact.company,
-                matchedUserId: item['userId']?.toString(),
-                totalCardsCount: item['cardCount'] is int
-                    ? item['cardCount'] as int
-                    : int.tryParse(item['cardCount']?.toString() ?? ''),
-                primaryDesignation: item['designation']?.toString(),
-                cardUrl: item['cardUrl']?.toString(),
-                matchedProfileImage: resolvedProfileImg ?? contact.matchedProfileImage,
-                matchedCards: (item['cards'] as Iterable?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ??
-                    (item['matchedCards'] as Iterable?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList(),
-              );
+        if (contactsToUpdate.isNotEmpty) {
+          for (final contact in contactsToUpdate) {
+            final freshName = (resolvedName != null &&
+                    resolvedName.toLowerCase() != 'smartcard user')
+                ? resolvedName
+                : contact.name;
+            final updated = contact.copyWith(
+              isMatched: true,
+              deviceContactId: contact.deviceContactId ?? resolvedDevContactId,
+              name: freshName,
+              company: resolvedCompanyName.isNotEmpty ? resolvedCompanyName : contact.company,
+              matchedUserId: itemUserId.isNotEmpty ? itemUserId : contact.matchedUserId,
+              totalCardsCount: resolvedCardCount ?? contact.totalCardsCount,
+              primaryDesignation: resolvedCategory ?? resolvedDesignation ?? contact.primaryDesignation,
+              designation: (resolvedDesignation != null && resolvedDesignation.isNotEmpty)
+                  ? resolvedDesignation
+                  : contact.designation,
+              email: (resolvedEmail != null && resolvedEmail.isNotEmpty) ? resolvedEmail : contact.email,
+              website: (resolvedWebsite != null && resolvedWebsite.isNotEmpty) ? resolvedWebsite : contact.website,
+              cardUrl: resolvedCardUrl ?? contact.cardUrl,
+              matchedProfileImage: resolvedProfileImg ?? contact.matchedProfileImage,
+              matchedCards: resolvedCards ?? contact.matchedCards,
+              address: resolvedAddress.isNotEmpty ? resolvedAddress : contact.address,
+              district: (resolvedDistrict != null && resolvedDistrict.isNotEmpty) ? resolvedDistrict : contact.district,
+              stateName: (resolvedState != null && resolvedState.isNotEmpty) ? resolvedState : contact.stateName,
+              pinCode: (resolvedPincode != null && resolvedPincode.isNotEmpty) ? resolvedPincode : contact.pinCode,
+              businessLocation: resolvedLocation ?? contact.businessLocation,
+              corporateTags: resolvedProfessions.isNotEmpty
+                  ? resolvedProfessions
+                  : contact.corporateTags,
+              updatedAt: DateTime.now(),
+            );
+            if (updated != contact) {
+              byId[updated.id] = updated;
               await SqliteDatabase.saveContact(updated);
-              await HiveScanDatabase.saveSmartCardRecord(updated);
               updatedAny = true;
             }
-          } else {
-            // Create a new matched contact record from device phone
-            String contactName = item['name']?.toString() ?? item['displayName']?.toString() ?? '';
-            if (contactName.trim().isEmpty || contactName.trim().toLowerCase() == 'smartcard user') {
-              if (phoneToNameMap != null) {
-                final cleanP = matchedTenDigit.isNotEmpty ? matchedTenDigit : _phone(matchedPhone);
-                contactName = phoneToNameMap[cleanP] ?? phoneToNameMap[matchedPhone] ?? 'SmartCard User';
-              } else {
-                contactName = 'SmartCard User';
-              }
-            }
-
-            final newMatched = ScannedContactModel(
-              id: 'matched_${item['userId'] ?? (matchedTenDigit.isNotEmpty ? matchedTenDigit : matchedPhone)}',
-              deviceContactId: resolvedDevContactId,
-              name: contactName,
-              company: resolvedCompanyName,
-              designation: item['designation']?.toString() ?? '',
-              phone: matchedPhone.isNotEmpty ? matchedPhone : matchedTenDigit,
-              email: item['email']?.toString() ?? '',
-              website: '',
-              address: '',
-              socialLinks: const [],
-              source: 'phone',
-              isMatched: true,
-              matchedUserId: item['userId']?.toString(),
-              totalCardsCount: item['cardCount'] is int
-                  ? item['cardCount'] as int
-                  : int.tryParse(item['cardCount']?.toString() ?? ''),
-              primaryDesignation: item['designation']?.toString(),
-              cardUrl: item['cardUrl']?.toString(),
-              matchedProfileImage: resolvedProfileImg,
-              matchedCards: (item['cards'] as Iterable?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ??
-                  (item['matchedCards'] as Iterable?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList(),
-              createdAt: DateTime.now(),
-            );
-            await SqliteDatabase.saveContact(newMatched);
-            await HiveScanDatabase.saveSmartCardRecord(newMatched);
-            updatedAny = true;
           }
+        } else if (hasDevicePhones) {
+          final normTen = matchedTenDigit.isNotEmpty
+              ? matchedTenDigit
+              : PhoneNormalizer.last10(matchedPhone);
+          if (normTen.length < 7 || !devicePhoneTenSet.contains(normTen)) {
+            continue;
+          }
+
+          final suffix = itemUserId.isNotEmpty
+              ? itemUserId
+              : (matchedTenDigit.isNotEmpty ? matchedTenDigit : matchedPhone);
+          final newId = 'matched_$suffix';
+          if (_deletingIds.contains(newId) ||
+              pendingDeletionIds.contains(newId) ||
+              byId.containsKey(newId)) {
+            continue;
+          }
+
+          String contactName = _firstNonNullString([item['name'], item['displayName']]) ?? '';
+          if (contactName.isEmpty || contactName.toLowerCase() == 'smartcard user') {
+            contactName = phoneToNameMap != null
+                ? (phoneToNameMap[normTen] ??
+                    phoneToNameMap[matchedPhone] ??
+                    'SmartCard User')
+                : 'SmartCard User';
+          }
+
+          final bool inheritFav = byId.values.any((c) =>
+              c.isFavorite &&
+              _allContactPhones(c).any((p) => PhoneNormalizer.last10(p) == normTen));
+
+          final newMatched = ScannedContactModel(
+            id: newId,
+            deviceContactId: resolvedDevContactId,
+            name: contactName,
+            company: resolvedCompanyName,
+            designation: resolvedDesignation ?? '',
+            phone: matchedPhone.isNotEmpty ? matchedPhone : matchedTenDigit,
+            email: item['email']?.toString() ?? '',
+            website: '',
+            address: resolvedAddress,
+            district: resolvedDistrict,
+            stateName: resolvedState,
+            pinCode: resolvedPincode,
+            socialLinks: const [],
+            source: 'phone',
+            isFavorite: inheritFav,
+            isMatched: true,
+            matchedUserId: itemUserId.isNotEmpty ? itemUserId : null,
+            totalCardsCount: resolvedCardCount,
+            primaryDesignation: resolvedCategory ?? resolvedDesignation,
+            cardUrl: resolvedCardUrl,
+            matchedProfileImage: resolvedProfileImg,
+            matchedCards: resolvedCards,
+            businessLocation: resolvedLocation,
+            corporateTags: resolvedProfessions,
+            createdAt: DateTime.now(),
+          );
+          byId[newMatched.id] = newMatched;
+          await SqliteDatabase.saveContact(newMatched);
+          updatedAny = true;
         }
       }
 
-      _lastMatchTimestamp = DateTime.now();
-
       if (updatedAny) {
-        await _loadSqliteContacts();
+        _allContacts = byId.values
+            .where((c) => !_deletingIds.contains(c.id) && !_isOwnMatchedEntry(c))
+            .toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        _hasLoadedContacts = true;
+        _recomputeCounts();
+        _persistHiveSnapshots();
+        _applyFilters();
+        _precacheMatchedImages();
       }
     } catch (e) {
       debugPrint('Error matching phone contacts with server: $e');
@@ -1045,14 +1443,17 @@ class ContactViewModel extends Notifier<ContactState> {
   void _mergeContacts(List<ScannedContactModel> incoming) {
     for (final contact in incoming) {
       if (_deletingIds.contains(contact.id)) continue;
+      final bool incomingIsScan = isScannedContactRecord(contact);
       final idx = _allContacts.indexWhere(
-        (c) => _contactMatches(c, contact.id, contact.phone, contact.email, contact.name, contact.company),
+        (c) =>
+            isScannedContactRecord(c) == incomingIsScan &&
+            _contactMatches(c, contact.id, contact.phone, contact.email, contact.name, contact.company),
       );
 
       if (idx != -1) {
         final old = _allContacts[idx];
-        final bool oldIsScanned = old.source != 'phone' && !old.id.startsWith('phone_');
-        final bool incomingIsPhone = contact.source == 'phone' || contact.id.startsWith('phone_');
+        final bool oldIsScanned = isScannedContactRecord(old);
+        final bool incomingIsPhone = !incomingIsScan;
 
         if (oldIsScanned && incomingIsPhone) {
           // Keep old scanned ID and source, but merge any extra details from phone contact
@@ -1319,14 +1720,9 @@ class ContactViewModel extends Notifier<ContactState> {
   bool phoneAlreadyExists(String phone) {
     final p10 = PhoneNormalizer.last10(phone);
     if (p10.length < 7) return false;
-    for (final c in _allContacts) {
-      if (PhoneNormalizer.isSame(c.phone, phone)) return true;
-      for (final ap in c.additionalPhones) {
-        if (PhoneNormalizer.isSame(ap, phone)) return true;
-      }
-      if (c.alternativePhone != null && PhoneNormalizer.isSame(c.alternativePhone!, phone)) return true;
-    }
-    return false;
+    return _allContacts.any(
+      (c) => _allContactPhones(c).any((p) => PhoneNormalizer.isSame(p, phone)),
+    );
   }
 
   // ---------------------------------------------
@@ -1590,6 +1986,7 @@ class ContactViewModel extends Notifier<ContactState> {
 
     _allContacts = _allContacts.where((c) => !removedIds.contains(c.id)).toList();
     _recomputeCounts();
+    _persistHiveSnapshots();
     _applyFilters();
     _notify();
 
@@ -1660,6 +2057,7 @@ class ContactViewModel extends Notifier<ContactState> {
       return;
     }
 
+    _sqliteLoadSequence++;
     bool changed = false;
     final List<ScannedContactModel> toRemove = [];
 
@@ -1703,18 +2101,32 @@ class ContactViewModel extends Notifier<ContactState> {
       }
     }
 
-    for (final c in _allContacts) {
+    for (int idx = 0; idx < _allContacts.length; idx++) {
+      final c = _allContacts[idx];
       final rawId = c.id.replaceFirst('phone_', '').replaceFirst('matched_', '');
 
-      // 1. If any profile (Smart Card, Scanned, Phone) has an explicit linked device contact ID and that device contact was deleted in phonebook:
-      final hasLinkedDevId = c.deviceContactId != null && c.deviceContactId!.trim().isNotEmpty;
-      final isLinkedDeviceDeleted = hasLinkedDevId && validDeviceIds.isNotEmpty && !validDeviceIds.contains(c.deviceContactId!.trim());
+      // 1. If any profile has a linked native deviceContactId and that device contact was deleted:
+      //    only delete phone/matched-derived entries; for genuine scans just unlink deviceContactId
+      //    so scanned cards are never silently wiped on device sync or phone switch.
+      final devId = c.deviceContactId?.trim() ?? '';
+      final hasLinkedDevId = devId.isNotEmpty && !devId.startsWith('device_');
+      final isLinkedDeviceDeleted = hasLinkedDevId && validDeviceIds.isNotEmpty && !validDeviceIds.contains(devId);
 
       // 2. Direct device ID deletion for phone-imported contacts
       final isDirectDeviceDeleted = (c.source == 'phone' || c.id.startsWith('phone_')) && rawId.isNotEmpty && validDeviceIds.isNotEmpty && !validDeviceIds.contains(rawId);
 
-      if (isLinkedDeviceDeleted || isDirectDeviceDeleted) {
+      if (isDirectDeviceDeleted) {
         toRemove.add(c);
+      } else if (isLinkedDeviceDeleted) {
+        if (isScannedContactRecord(c)) {
+          final unlinked = c.copyWith(clearDeviceContactId: true, updatedAt: DateTime.now());
+          _allContacts[idx] = unlinked;
+          await SqliteDatabase.saveContact(unlinked);
+          await HiveScanDatabase.saveScannedRecord(unlinked);
+          changed = true;
+        } else {
+          toRemove.add(c);
+        }
       }
     }
 
@@ -1735,6 +2147,7 @@ class ContactViewModel extends Notifier<ContactState> {
 
     if (changed) {
       _recomputeCounts();
+      _persistHiveSnapshots();
       _applyFilters();
       _notify();
       debugPrint('⚡ [ContactViewModel] Processed device contact changes across SQLite, Hive, and memory.');
@@ -1775,17 +2188,211 @@ class ContactViewModel extends Notifier<ContactState> {
   Future<void> toggleFavorite(String id) async {
     final idx = _allContacts.indexWhere((c) => c.id == id);
     if (idx == -1) return;
-    final updated = _allContacts[idx].copyWith(isFavorite: !_allContacts[idx].isFavorite);
+    await setFavorite(id, !_allContacts[idx].isFavorite);
+  }
+
+  Future<void> setFavorite(String id, bool willBeFavorite) async {
+    final idx = _allContacts.indexWhere((c) => c.id == id);
+    if (idx == -1) return;
+    final previous = _allContacts[idx];
+    final updated = previous.copyWith(
+      isFavorite: willBeFavorite,
+      updatedAt: DateTime.now(),
+    );
     _allContacts[idx] = updated;
     await SqliteDatabase.saveContact(updated);
-    if (updated.isSmartCardUser) {
-      await HiveScanDatabase.saveSmartCardRecord(updated);
-    } else {
-      await HiveScanDatabase.saveScannedRecord(updated);
-    }
     _recomputeCounts();
+    _persistHiveSnapshots();
     _applyFilters();
     _notify();
+    if (isScannedContactRecord(updated)) {
+      unawaited(FirebaseContactSyncService().syncContactToFirebase(updated));
+    }
+    unawaited(_uploadFavoriteUpdateAndSyncGroup(updated, willBeFavorite));
+  }
+
+  Future<void> _uploadFavoriteUpdateAndSyncGroup(
+    ScannedContactModel updated,
+    bool willBeFavorite,
+  ) async {
+    var syncedContact = updated;
+    if (isScannedContactRecord(updated)) {
+      try {
+        final res = await BackendSyncService().uploadContactDetails(updated);
+        if (res['success'] == true) {
+          final serverMap = res['data'] as Map<String, dynamic>?;
+          final serverId = int.tryParse(serverMap?['id']?.toString() ?? '') ?? 0;
+          if (serverId > 0 && updated.id != serverId.toString()) {
+            syncedContact = await _adoptServerContactId(updated, serverId) ?? updated;
+          } else {
+            unawaited(SqliteDatabase.updateSyncStatus(updated.id, 'synced'));
+          }
+        }
+      } catch (_) {}
+    }
+
+    final cid = int.tryParse(syncedContact.id);
+    final devId = syncedContact.deviceContactId?.trim() ?? '';
+    final p10 = PhoneNormalizer.last10(syncedContact.phone);
+    final cleanEmail = syncedContact.email.trim().toLowerCase();
+
+    if (willBeFavorite) {
+      await BackendSyncService().syncMergedFavoritesToServer(
+        addCardIds: {if (cid != null && cid > 0) cid},
+        addDeviceIds: {if (devId.isNotEmpty) devId},
+        addPhoneDigits: {if (p10.length >= 7) p10},
+        addEmails: {if (cleanEmail.isNotEmpty) cleanEmail},
+      );
+    } else {
+      final stillCardIds = <int>{};
+      final stillDeviceIds = <String>{};
+      final stillPhones = <String>{};
+      final stillEmails = <String>{};
+      for (final c in _allContacts) {
+        if (!c.isFavorite) continue;
+        final ocid = int.tryParse(c.id);
+        if (ocid != null && ocid > 0) stillCardIds.add(ocid);
+        if (c.deviceContactId != null && c.deviceContactId!.trim().isNotEmpty) {
+          stillDeviceIds.add(c.deviceContactId!.trim());
+        }
+        final op10 = PhoneNormalizer.last10(c.phone);
+        if (op10.length >= 7) stillPhones.add(op10);
+        final oEmail = c.email.trim().toLowerCase();
+        if (oEmail.isNotEmpty) stillEmails.add(oEmail);
+      }
+      await BackendSyncService().syncMergedFavoritesToServer(
+        removeCardIds: {if (cid != null && cid > 0 && !stillCardIds.contains(cid)) cid},
+        removeDeviceIds: {if (devId.isNotEmpty && !stillDeviceIds.contains(devId)) devId},
+        removePhoneDigits: {if (p10.length >= 7 && !stillPhones.contains(p10)) p10},
+        removeEmails: {if (cleanEmail.isNotEmpty && !stillEmails.contains(cleanEmail)) cleanEmail},
+      );
+    }
+  }
+
+  Future<ScannedContactModel?> _adoptServerContactId(
+    ScannedContactModel localContact,
+    int serverId,
+  ) async {
+    final oldId = localContact.id;
+    final newId = serverId.toString();
+    final updated = localContact.copyWith(id: newId, syncStatus: 'synced');
+
+    if (oldId != newId) {
+      await SqliteDatabase.deleteContact(oldId);
+      await HiveScanDatabase.deleteRecordAny(oldId);
+    }
+    await SqliteDatabase.saveContact(updated);
+    final idx = _allContacts.indexWhere((c) => c.id == oldId);
+    if (idx != -1) {
+      _allContacts[idx] = updated;
+    } else {
+      _mergeContacts([updated]);
+    }
+    _recomputeCounts();
+    _persistHiveSnapshots();
+    _applyFilters();
+    _notify();
+    return updated;
+  }
+
+  Future<void> _syncMissingLocalScansAndFavoritesToServer(
+    List<ScannedContactModel> serverContacts,
+    ({
+      Set<String> deviceIds,
+      Set<int> cardIds,
+      Set<String> phoneDigits,
+      Set<String> emails,
+    })? remoteFavs,
+  ) async {
+    try {
+      await BackendSyncService().syncPendingContacts();
+
+      final serverIds = <String>{for (final s in serverContacts) s.id};
+      final Map<String, ScannedContactModel> serverByPhone = {};
+      final Map<String, ScannedContactModel> serverByEmail = {};
+      for (final s in serverContacts) {
+        final sp10 = PhoneNormalizer.last10(s.phone);
+        if (sp10.length >= 7) serverByPhone[sp10] = s;
+        final se = s.email.trim().toLowerCase();
+        if (se.isNotEmpty) serverByEmail[se] = s;
+      }
+
+      final addCardIds = <int>{};
+      final addDeviceIds = <String>{};
+      final addPhones = <String>{};
+      final addEmails = <String>{};
+
+      for (final local in List<ScannedContactModel>.from(_allContacts)) {
+        if (!isScannedContactRecord(local)) continue;
+        final lp10 = PhoneNormalizer.last10(local.phone);
+        final le = local.email.trim().toLowerCase();
+        final serverMatch = serverIds.contains(local.id)
+            ? serverContacts.firstWhere((s) => s.id == local.id)
+            : (lp10.length >= 7 && serverByPhone.containsKey(lp10)
+                ? serverByPhone[lp10]
+                : (le.isNotEmpty ? serverByEmail[le] : null));
+
+        final bool missingOnServer = serverMatch == null;
+        final bool favoriteOutOfSync = serverMatch != null && local.isFavorite && !serverMatch.isFavorite;
+        final bool needsServerId = local.id.startsWith('scan_');
+
+        ScannedContactModel effective = local;
+        if (missingOnServer || favoriteOutOfSync || local.syncStatus == 'pending' || needsServerId) {
+          final targetToUpload = (serverMatch != null && int.tryParse(serverMatch.id) != null)
+              ? local.copyWith(id: serverMatch.id)
+              : local;
+          final res = await BackendSyncService().uploadContactDetails(targetToUpload);
+          if (res['success'] == true) {
+            final serverMap = res['data'] as Map<String, dynamic>?;
+            final serverId = int.tryParse(serverMap?['id']?.toString() ?? '') ?? 0;
+            if (serverId > 0) {
+              effective = await _adoptServerContactId(local, serverId) ?? targetToUpload;
+            } else {
+              await SqliteDatabase.updateSyncStatus(local.id, 'synced');
+            }
+          }
+        }
+
+        if (effective.isFavorite) {
+          final cid = int.tryParse(effective.id);
+          if (cid != null && cid > 0 && !(remoteFavs?.cardIds.contains(cid) ?? false)) {
+            addCardIds.add(cid);
+          }
+          final devId = effective.deviceContactId?.trim() ?? '';
+          if (devId.isNotEmpty && !(remoteFavs?.deviceIds.contains(devId) ?? false)) {
+            addDeviceIds.add(devId);
+          }
+          final ep10 = PhoneNormalizer.last10(effective.phone);
+          if (ep10.length >= 7 && !(remoteFavs?.phoneDigits.contains(ep10) ?? false)) {
+            addPhones.add(ep10);
+          }
+          final ee = effective.email.trim().toLowerCase();
+          if (ee.isNotEmpty && !(remoteFavs?.emails.contains(ee) ?? false)) {
+            addEmails.add(ee);
+          }
+        }
+      }
+
+      if (addCardIds.isNotEmpty ||
+          addDeviceIds.isNotEmpty ||
+          addPhones.isNotEmpty ||
+          addEmails.isNotEmpty) {
+        await BackendSyncService().syncMergedFavoritesToServer(
+          addCardIds: addCardIds,
+          addDeviceIds: addDeviceIds,
+          addPhoneDigits: addPhones,
+          addEmails: addEmails,
+        );
+      }
+
+      if (scannedContactsCount > 0) {
+        unawaited(
+          BackendSyncService().syncScanCountToServer(lifetimeScanCount).catchError((_) => false),
+        );
+      }
+    } catch (e) {
+      debugPrint('⚠️ Retroactive scan/favorite sync skipped: $e');
+    }
   }
 
   /// Saves a newly scanned or edited contact directly to SQLite + Hive and updates state
@@ -1797,9 +2404,21 @@ class ContactViewModel extends Notifier<ContactState> {
     }
     await _loadSqliteContacts();
     _recomputeCounts();
+    _persistHiveSnapshots();
     _applyFilters();
     _notify();
     FirebaseContactSyncService().syncContactToFirebase(contact);
+    BackendSyncService().uploadContactDetails(contact).then((res) async {
+      if (res['success'] == true) {
+        final serverMap = res['data'] as Map<String, dynamic>?;
+        final serverId = int.tryParse(serverMap?['id']?.toString() ?? '') ?? 0;
+        if (serverId > 0) {
+          await _adoptServerContactId(contact, serverId);
+        } else {
+          await SqliteDatabase.updateSyncStatus(contact.id, 'synced');
+        }
+      }
+    }).catchError((_) {});
   }
 
   /// Toggle or set a phone contact's Smart Card membership
@@ -1876,7 +2495,6 @@ class ContactViewModel extends Notifier<ContactState> {
 
       await SqliteDatabase.saveContact(model);
       await HiveScanDatabase.saveSmartCardRecord(model);
-      await HiveScanDatabase.saveScannedRecord(model);
     } else {
       // Unselect: remove Smart Card membership without deleting phone contact
       if (existingIdx != -1) {
@@ -1905,6 +2523,7 @@ class ContactViewModel extends Notifier<ContactState> {
     }
 
     _recomputeCounts();
+    _persistHiveSnapshots();
     _applyFilters();
     _notify();
     return targetMembership;

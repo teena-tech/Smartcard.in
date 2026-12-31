@@ -259,30 +259,23 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
     _fetchLiveDevicePhoto();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _hasRecordedView) return;
-      final isSmartCard = _contact.isMatched ||
-          (_contact.matchedUserId != null &&
-              _contact.matchedUserId!.trim().isNotEmpty &&
-              _contact.matchedUserId!.toLowerCase() != 'null') ||
-          (_contact.matchedCards != null && _contact.matchedCards!.isNotEmpty);
-      final ownerId = _contact.matchedUserId ?? _contact.id;
-      if (isSmartCard && ownerId.isNotEmpty) {
-        _hasRecordedView = true;
-        try {
-          ref.read(profileViewModelProvider.notifier).incrementCardViews(ownerId);
-        } catch (_) {}
-      }
-    });
-
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) {
-        final phoneDigits = _contact.phone.replaceAll(RegExp(r'\D'), '');
-        if (phoneDigits.isNotEmpty) {
-          ref.read(contactViewModelProvider.notifier).matchPhoneContactsWithServer(
-            force: true,
-            devicePhones: [phoneDigits, _contact.phone],
-          );
+      if (!mounted) return;
+      if (!_hasRecordedView) {
+        final isSmartCard = _contact.isSmartCardUser;
+        final ownerId = _contact.matchedUserId ?? _contact.id;
+        if (isSmartCard && ownerId.isNotEmpty) {
+          _hasRecordedView = true;
+          try {
+            ref.read(profileViewModelProvider.notifier).incrementCardViews(ownerId);
+          } catch (_) {}
         }
+      }
+      final phoneDigits = _contact.phone.replaceAll(RegExp(r'\D'), '');
+      if (phoneDigits.isNotEmpty) {
+        ref.read(contactViewModelProvider.notifier).matchPhoneContactsWithServer(
+          force: true,
+          devicePhones: [phoneDigits, _contact.phone],
+        );
       }
     });
   }

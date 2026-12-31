@@ -16,6 +16,7 @@ Widget buildSummaryCard({
     IconData? customButtonIcon,
     bool isEditable = true,
     Widget? footerWidget,
+    VoidCallback? onClear,
   }) {
     return Container(
       padding: const EdgeInsets.all(16.0),
@@ -57,32 +58,78 @@ Widget buildSummaryCard({
                 ),
               ),
               if (isEditable)
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: onEdit,
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: customButtonBg ?? const Color(0xFFFCF0F0),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: (customButtonTextCol ?? AppColors.primaryRed).withValues(alpha: 0.25),
-                          width: 0.8,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (onClear != null) ...[
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: onClear,
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF2F2),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: AppColors.primaryRed.withValues(alpha: 0.35),
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.close_rounded,
+                                  size: 13,
+                                  color: AppColors.primaryRed,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Clear',
+                                  style: AppFonts.poppins(
+                                    color: AppColors.primaryRed,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          (customButtonIcon == null ||
-                                  customButtonIcon == Icons.edit_outlined ||
-                                  customButtonIcon == Icons.edit)
-                              ? Image.asset(
-                                  'assets/images/edit.png',
+                      const SizedBox(width: 6),
+                    ],
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: onEdit,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: customButtonBg ?? Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: (customButtonTextCol ?? AppColors.primaryRed).withValues(alpha: 0.45),
+                              width: 1.0,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              (customButtonIcon == null ||
+                                      customButtonIcon == Icons.edit_outlined ||
+                                      customButtonIcon == Icons.edit)
+                                  ? Image.asset(
+                                      'assets/images/edit.png',
                                   width: 12,
                                   height: 12,
                                   color: customButtonTextCol ?? AppColors.primaryRed,
@@ -105,6 +152,8 @@ Widget buildSummaryCard({
                       ),
                     ),
                   ),
+                ),
+                  ],
                 )
               else
                 Container(

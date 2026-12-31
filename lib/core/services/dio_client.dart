@@ -8,8 +8,113 @@ import 'package:smartcard_flutter/core/services/api_config.dart';
 class DioClient {
   static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   static void Function()? onSessionExpired;
+  static bool _isRedirectingToLogin = false;
+  static DateTime? _lastRedirectAt;
+  static bool suppressLoginRedirect = false;
+
+  @visibleForTesting
+  static void resetSessionRedirectGuardForTesting() {
+    _isRedirectingToLogin = false;
+    _lastRedirectAt = null;
+  }
   static final DioClient _instance = DioClient._internal();
   factory DioClient() => _instance;
+
+  static String? _sanitizeHeaderValue(String? raw) {
+    if (raw == null) return null;
+    final clean = raw.trim();
+    if (clean.isEmpty ||
+        clean.toLowerCase() == 'null' ||
+        clean.toLowerCase() == 'undefined') {
+      return null;
+    }
+    return clean;
+  }
+
+  static bool _isPublicEndpoint(String rawPath) {
+    final p = rawPath.toLowerCase();
+    return p.contains('login') ||
+        p.contains('logout') ||
+        p.contains('verify-otp') ||
+        p.contains('/register') ||
+        p.contains('password-reset') ||
+        p.contains('welcome-slides') ||
+        p.contains('/pincode') ||
+        p.contains('/public/') ||
+        p.contains('/qr/preview') ||
+        p.contains('/preview-qr') ||
+        p.contains('/categories/directory/logs/') ||
+        p.contains('telemetry');
+  }
+
+  static bool isMissingOrInvalidAuthPayload(dynamic data) {
+    String msg = '';
+    if (data is Map) {
+      final success = data['success'];
+      if (success == true) return false;
+      msg = '${data['message'] ?? ''} ${data['error'] ?? ''} ${data['detail'] ?? ''} ${data['msg'] ?? ''}'
+          .toLowerCase();
+    } else if (data is String) {
+      msg = data.toLowerCase();
+    }
+    return msg.contains('authorization token') ||
+        msg.contains('token is required') ||
+        msg.contains('session expired') ||
+        msg.contains('session not exist') ||
+        msg.contains('session does not exist') ||
+        msg.contains('invalid token') ||
+        msg.contains('jwt expired') ||
+        msg.contains('unauthorized');
+  }
+
+  static bool isMissingOrInvalidAuthError(DioException e) {
+    final status = e.response?.statusCode;
+    if (status == 401) return true;
+    if (isMissingOrInvalidAuthPayload(e.response?.data)) return true;
+    final errMsg = (e.message ?? '').toLowerCase();
+    return errMsg.contains('authorization token') ||
+        errMsg.contains('token is required') ||
+        errMsg.contains('session expired') ||
+        errMsg.contains('session not exist') ||
+        errMsg.contains('session does not exist');
+  }
+
+  /// Clears invalid/missing session state and redirects straight to `/login`.
+  static Future<void> triggerSessionExpiredRedirect() async {
+    if (suppressLoginRedirect) {
+      await _instance.clearUserSessionData();
+      try {
+        onSessionExpired?.call();
+      } catch (_) {}
+      return;
+    }
+    final now = DateTime.now();
+    if (_isRedirectingToLogin) return;
+    if (_lastRedirectAt != null &&
+        now.difference(_lastRedirectAt!) < const Duration(seconds: 2)) {
+      return;
+    }
+    _isRedirectingToLogin = true;
+    _lastRedirectAt = now;
+    try {
+      await _instance.clearUserSessionData();
+      try {
+        onSessionExpired?.call();
+      } catch (_) {}
+      final nav = navigatorKey.currentState;
+      if (nav != null) {
+        nav.pushNamedAndRemoveUntil('/login', (route) => false);
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          try {
+            navigatorKey.currentState?.pushNamedAndRemoveUntil('/login', (route) => false);
+          } catch (_) {}
+        });
+      }
+    } finally {
+      _isRedirectingToLogin = false;
+    }
+  }
 
   late Dio _dio;
   final _storage = const FlutterSecureStorage();
@@ -47,7 +152,7 @@ class DioClient {
           debugPrint('Method: ${options.method}');
           
           final sanitizedHeaders = {...options.headers};
-          final keysToRedact = ['Authorization', 'x-user-session', 'x-api-key', 'x-agent-session'];
+          final keysToRedact = ['Authorization', 'x-user-session', 'x-api-key', 'x-card-api-key', 'x-agent-session'];
           for (var key in keysToRedact) {
             if (sanitizedHeaders.containsKey(key)) {
               sanitizedHeaders[key] = '[REDACTED]';
@@ -78,6 +183,9 @@ class DioClient {
             }
           }
 
+          token = _sanitizeHeaderValue(token);
+          sessionId = _sanitizeHeaderValue(sessionId);
+
           if (token != null) {
             options.headers['Authorization'] = 'Bearer $token';
           }
@@ -86,6 +194,7 @@ class DioClient {
           }
 
           // Inject card API key for ALL backend routes
+          options.headers['x-api-key'] = ApiConfig.cardApiKey;
           options.headers['x-card-api-key'] = ApiConfig.cardApiKey;
 
           // Optionally, add Agent Auth Headers if calling /api/agents/*
@@ -118,12 +227,31 @@ class DioClient {
 
           return handler.next(options);
         },
-        onResponse: (response, handler) {
+        onResponse: (response, handler) async {
           debugPrint('========== RESPONSE ==========');
           debugPrint('URL: ${response.requestOptions.uri}');
           debugPrint('Status Code: ${response.statusCode}');
           debugPrint('Data: ${response.data}');
           debugPrint('================================');
+
+          final reqPath = response.requestOptions.path.toLowerCase();
+          final isAppBackend =
+              response.requestOptions.uri.toString().startsWith(ApiConfig.baseUrl);
+          if (isAppBackend &&
+              !_isPublicEndpoint(reqPath) &&
+              !reqPath.contains('/agents') &&
+              isMissingOrInvalidAuthPayload(response.data)) {
+            await triggerSessionExpiredRedirect();
+            return handler.reject(
+              DioException(
+                requestOptions: response.requestOptions,
+                response: response,
+                type: DioExceptionType.badResponse,
+                error: 'Session expired. Please login again.',
+              ),
+            );
+          }
+
           return handler.next(response);
         },
         onError: (DioException e, handler) async {
@@ -138,33 +266,13 @@ class DioClient {
           final reqPath = e.requestOptions.path.toLowerCase();
           final isAppBackend = e.requestOptions.uri.toString().startsWith(ApiConfig.baseUrl);
 
-          if (e.response?.statusCode == 401 &&
-              isAppBackend &&
-              !reqPath.contains('login') &&
-              !reqPath.contains('preview')) {
-            final hasAuthToken = e.requestOptions.headers.containsKey('Authorization') &&
-                e.requestOptions.headers['Authorization']?.toString().startsWith('Bearer ') == true;
-
-            if (hasAuthToken) {
-              try {
-                final storage = const FlutterSecureStorage();
-                await storage.delete(key: 'auth_token');
-                await storage.delete(key: 'session_id');
-                final prefs = await SharedPreferences.getInstance();
-                await prefs.remove('auth_token');
-                await prefs.remove('session_id');
-              } catch (_) {}
-              
-              // Stop background message polling
-              try {
-                onSessionExpired?.call();
-              } catch (_) {}
-              
-              // Redirect to Login page and clear all stacks
-              navigatorKey.currentState?.pushNamedAndRemoveUntil('/login', (route) => false);
-            }
+          if (isAppBackend &&
+              !_isPublicEndpoint(reqPath) &&
+              !reqPath.contains('/agents') &&
+              isMissingOrInvalidAuthError(e)) {
+            await triggerSessionExpiredRedirect();
           }
-          
+
           return handler.next(e);
         },
       ),
@@ -207,6 +315,21 @@ class DioClient {
     } catch (e) {
       debugPrint('Error clearing shared preferences tokens: $e');
     }
+  }
+
+  /// Clears both auth tokens and cached user identity so dead sessions never auto-enter Home.
+  Future<void> clearUserSessionData() async {
+    await clearTokens();
+    try {
+      await _storage.delete(key: 'user_id');
+      await _storage.delete(key: 'csrf_token');
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('user_id');
+      await prefs.remove('cached_user_profile');
+      await prefs.remove('csrf_token');
+    } catch (_) {}
   }
 
   static String getErrorMessage(dynamic e, String defaultMessage) {
@@ -269,7 +392,7 @@ class DioClient {
         }
         if (errorStr.contains('Connection refused') || messageStr.contains('Connection refused')) {
           if (ApiConfig.useLocalBackend) {
-            return 'Connection refused to local server. Make sure your backend server is running and accessible on port 5000.';
+            return 'Connection refused to local server (${ApiConfig.baseUrl}). Make sure your backend server is running.';
           }
           return 'Connection refused by the server. The server might be down. Please try again later.';
         }

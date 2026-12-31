@@ -236,6 +236,40 @@ class IntentLauncher {
     }
   }
 
+  /// Open a Google Place (or coordinates) directly in Google Maps for directions/details.
+  static Future<bool> openPlaceOnGoogleMaps(
+    BuildContext context, {
+    required double latitude,
+    required double longitude,
+    String? placeId,
+    String? googleMapsUrl,
+    String? label,
+  }) async {
+    final directUrl = (googleMapsUrl ?? '').trim();
+    final Uri launchUri;
+    if (directUrl.isNotEmpty) {
+      launchUri = Uri.parse(directUrl);
+    } else {
+      final params = <String, String>{
+        'api': '1',
+        'query': '$latitude,$longitude',
+        if (placeId != null && placeId.trim().isNotEmpty)
+          'query_place_id': placeId.trim(),
+      };
+      launchUri = Uri.https('www.google.com', '/maps/search/', params);
+    }
+
+    try {
+      return await launchUrl(launchUri, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      debugPrint('Error launching Google Maps place: $e');
+      if (context.mounted) {
+        _showToast(context, 'Could not open Google Maps');
+      }
+      return false;
+    }
+  }
+
   /// Share contact information as text or vCard string
   static Future<void> shareContact(String shareText, {String? subject}) async {
     // ignore: deprecated_member_use

@@ -101,3 +101,14 @@
 -keep class com.google.android.material.** { *; }
 -dontwarn com.google.android.material.**
 
+# ── Google Maps, Places & Location Plugins ─────────────────────────────────────
+-keep class com.google.android.gms.maps.** { *; }
+-keep class com.google.maps.android.** { *; }
+-keep class com.baseflow.geolocator.** { *; }
+-keep class com.baseflow.geocoding.** { *; }
+-keep class dev.fluttercommunity.plus.deviceinfo.** { *; }
+-keep class dev.fluttercommunity.plus.packageinfo.** { *; }
+-dontwarn com.google.android.gms.maps.**
+-dontwarn com.google.maps.android.**
+
+

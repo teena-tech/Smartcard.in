@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:lottie/lottie.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartcard_flutter/core/database/local_data_source/profile_local_data_source.dart';
 import 'package:smartcard_flutter/core/di/app_loading_notifier.dart';
 import 'package:smartcard_flutter/core/di/avatar_sync_notifier.dart';
+import 'package:smartcard_flutter/core/services/dio_client.dart';
+import 'package:smartcard_flutter/core/services/location_helper.dart';
 import 'package:smartcard_flutter/core/utils/local_media_store.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/features/customize_theme_screen/data/repositories/theme_repository.dart';
@@ -177,7 +180,14 @@ class CardViewModel extends Notifier<CardState> {
     if (_cards.isEmpty && userId.isNotEmpty) {
       final cachedCards = await _loadCachedCards(userId);
       if (cachedCards != null && cachedCards.isNotEmpty) {
-        _cards = cachedCards;
+        _cards = cachedCards
+            .map((c) => c.copyWith(
+                isSuspended: suspendedOverrides[c.workProfileId] ??
+                    suspendedOverrides[c.cardId] ??
+                    false))
+            .toList();
+        _isLoading = false;
+        _notify();
       }
     }
     try {
@@ -194,39 +204,50 @@ class CardViewModel extends Notifier<CardState> {
         fallbackEmail: _fallbackEmail,
       );
       if (fetchedCards.isNotEmpty) {
-        _cards = fetchedCards;
+        _cards = fetchedCards
+            .map((c) => c.copyWith(
+                isSuspended: suspendedOverrides[c.workProfileId] ??
+                    suspendedOverrides[c.cardId] ??
+                    false))
+            .toList();
       }
       if (_cards.isNotEmpty) {
         final futures = _cards.map((card) async {
           final cardUid = card.accountUserId > 0 ? card.accountUserId.toString() : userId;
           CardProfileDetails? details;
-          try {
-            details = await _userRepository.getCardProfileDetails(
-              cardUid,
-              workProfileId: card.workProfileId,
-            );
-            if (details != null) {
-              await _resolveCardGalleryAndVideos(
-                cardUid,
-                details,
-                card.workProfileId,
-                queryVideoEndpoint: false,
-              );
-            }
-          } catch (_) {}
-
           Map<String, dynamic>? theme;
-          try {
-            theme = await _themeRepository.getTheme(
-              userId,
-              workProfileId: card.workProfileId,
-            );
-          } catch (_) {}
+
+          await Future.wait([
+            () async {
+              try {
+                details = await _userRepository.getCardProfileDetails(
+                  cardUid,
+                  workProfileId: card.workProfileId,
+                );
+                if (details != null) {
+                  await _resolveCardGalleryAndVideos(
+                    cardUid,
+                    details!,
+                    card.workProfileId,
+                    queryVideoEndpoint: false,
+                  );
+                }
+              } catch (_) {}
+            }(),
+            () async {
+              try {
+                theme = await _themeRepository.getTheme(
+                  userId,
+                  workProfileId: card.workProfileId,
+                );
+              } catch (_) {}
+            }(),
+          ]);
 
           var updatedCard = card;
           if (details != null) {
-            final name = '${details.firstName} ${details.lastName}'.trim();
-            final companyName = details.companyName.trim();
+            final name = '${details!.firstName} ${details!.lastName}'.trim();
+            final companyName = details!.companyName.trim();
             
             // Recalculate tab label and caption name
             final cardNo = card.cardNo;
@@ -240,21 +261,23 @@ class CardViewModel extends Notifier<CardState> {
             updatedCard = updatedCard.copyWith(
               name: name.isNotEmpty ? name : updatedCard.name,
               companyName: companyName,
-              designation: details.designation,
-              companyLogo: details.companyLogoName.isNotEmpty ? details.companyLogoName : null,
-              profileImageName: details.profileImageName.isNotEmpty ? details.profileImageName : updatedCard.profileImageName,
+              designation: details!.designation,
+              companyLogo: details!.companyLogoName.isNotEmpty
+                  ? details!.companyLogoName
+                  : updatedCard.companyLogo,
+              profileImageName: details!.profileImageName.isNotEmpty ? details!.profileImageName : updatedCard.profileImageName,
               tabLabel: tabLabel,
               captionName: captionName,
             );
           }
           if (theme != null) {
-            final bgImage = theme['bg_image']?.toString();
-            final bgColor = theme['bg_color']?.toString();
-            final textColor = theme['text_color']?.toString();
-            final bgImageColor = theme['bg_image_color']?.toString();
-            final opacity = theme['opacity']?.toString();
-            final templateId = theme['template_id']?.toString();
-            final templateKey = theme['template_key']?.toString();
+            final bgImage = theme!['bg_image']?.toString();
+            final bgColor = theme!['bg_color']?.toString();
+            final textColor = theme!['text_color']?.toString();
+            final bgImageColor = theme!['bg_image_color']?.toString();
+            final opacity = theme!['opacity']?.toString();
+            final templateId = theme!['template_id']?.toString();
+            final templateKey = theme!['template_key']?.toString();
 
             updatedCard = updatedCard.copyWith(
               backgroundImage: bgImage,
@@ -266,13 +289,30 @@ class CardViewModel extends Notifier<CardState> {
               templateKey: templateKey,
             );
           }
-          final bool serverSuspended =
-              (details != null && details.hasExplicitSuspension)
-                  ? (details.isSuspended || card.isSuspended)
-                  : card.isSuspended;
-          final bool resolvedSuspended =
-              suspendedOverrides[card.workProfileId] ?? serverSuspended;
-          updatedCard = updatedCard.copyWith(isSuspended: resolvedSuspended);
+          final localLocSource = ProfileLocalDataSource();
+          final bool isLocCleared =
+              await localLocSource.isBusinessLocationCleared(
+            cardUid,
+            workProfileId: card.workProfileId,
+          );
+          final BusinessLocationData? resolvedLoc = isLocCleared
+              ? null
+              : (details?.businessLocation ??
+                  card.businessLocation ??
+                  await localLocSource.getBusinessLocation(
+                    cardUid,
+                    workProfileId: card.workProfileId,
+                  ));
+          // Strictly honor manual local suspension state so cards never auto-suspend or auto-unsuspend.
+          final bool? manualOverride =
+              suspendedOverrides[card.workProfileId] ??
+              suspendedOverrides[card.cardId];
+          final bool resolvedSuspended = manualOverride ?? false;
+          updatedCard = updatedCard.copyWith(
+            isSuspended: resolvedSuspended,
+            businessLocation: resolvedLoc,
+            clearBusinessLocation: isLocCleared,
+          );
           return updatedCard;
         }).toList();
 
@@ -313,12 +353,34 @@ class CardViewModel extends Notifier<CardState> {
         workProfileId: card.workProfileId,
       );
       if (details != null) {
+        final localSource = ProfileLocalDataSource();
+        final bool isLocCleared = await localSource.isBusinessLocationCleared(
+          targetUserId,
+          workProfileId: card.workProfileId,
+        );
+        if (isLocCleared) {
+          details.businessLocation = null;
+        } else if (details.businessLocation != null) {
+          unawaited(
+            localSource.saveBusinessLocation(
+              targetUserId,
+              details.businessLocation!,
+              workProfileId: card.workProfileId,
+            ),
+          );
+        } else {
+          details.businessLocation = await localSource.getBusinessLocation(
+            targetUserId,
+            workProfileId: card.workProfileId,
+          );
+        }
         await _resolveCardGalleryAndVideos(
           targetUserId,
           details,
           card.workProfileId,
           queryVideoEndpoint: true,
         );
+        details.isSuspended = card.isSuspended;
         _selectedCardDetails = details;
       } else {
         await _createFallbackCardDetailsWithCache(card, targetUserId);
@@ -438,6 +500,11 @@ class CardViewModel extends Notifier<CardState> {
       if (!videosCleared && cachedVideos != null && cachedVideos.isNotEmpty) {
         _selectedCardDetails!.videos = cachedVideos;
       }
+      _selectedCardDetails!.businessLocation ??=
+          await ProfileLocalDataSource().getBusinessLocation(
+        targetUserId,
+        workProfileId: card.workProfileId,
+      );
     }
   }
 
@@ -543,7 +610,22 @@ class CardViewModel extends Notifier<CardState> {
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Create New Card'),
-        content: const Text('Do you want to create a new smart card profile?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 130,
+              height: 105,
+              child: Lottie.asset(
+                'assets/lottie/share_card.json',
+                fit: BoxFit.contain,
+                repeat: true,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text('Do you want to create a new smart card profile?'),
+          ],
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -845,16 +927,27 @@ class CardViewModel extends Notifier<CardState> {
           ? targetCard.accountUserId.toString()
           : userId;
       final storageUid = _activeUserId.isNotEmpty ? _activeUserId : ownerId;
-      await _userRepository.updateCardProfileDetails(
-        ownerId,
-        {'is_suspended': newSuspendedState ? 1 : 0},
-        workProfileId: targetCard.workProfileId,
-      );
-
       if (targetCard.workProfileId > 0) {
+        await _userRepository.updateCardSuspension(
+          ownerId,
+          targetCard.workProfileId,
+          isSuspended: newSuspendedState,
+        );
+      } else {
+        await _userRepository.updateCardProfileDetails(
+          ownerId,
+          {'is_suspended': newSuspendedState ? 1 : 0},
+          workProfileId: targetCard.workProfileId,
+        );
+      }
+
+      final overrideKey = targetCard.workProfileId > 0
+          ? targetCard.workProfileId
+          : targetCard.cardId;
+      if (overrideKey > 0) {
         await _saveSuspendedOverride(
           storageUid,
-          targetCard.workProfileId,
+          overrideKey,
           newSuspendedState,
         );
       }
@@ -886,6 +979,54 @@ class CardViewModel extends Notifier<CardState> {
 
   Future<void> toggleSuspensionForCardIndex(int index) async {
     await _toggleSuspensionAtIndex(index);
+  }
+
+  /// Marks the card at [index] as the sole primary card and moves it to index 0
+  /// so both Smart Card List (MY CARDS) and Home Screen show it first.
+  Future<bool> setPrimaryCard(int index) async {
+    if (index < 0 || index >= _cards.length) return false;
+    final target = _cards[index];
+    if (target.isPrimary && index == 0) return true;
+
+    _isBusy = true;
+    _errorMessage = null;
+    _notify();
+    try {
+      final targetId = target.workProfileId > 0 ? target.workProfileId : target.cardId;
+      final ownerId = target.accountUserId > 0 ? target.accountUserId.toString() : userId;
+      await _userRepository.setUserPrimaryCard(
+        ownerId,
+        targetId,
+        {
+          'work_profile_id': target.workProfileId,
+          'card_id': target.cardId,
+        },
+      );
+
+      final updatedPrimary = target.copyWith(isPrimary: true);
+      final others = <CardModel>[];
+      for (int i = 0; i < _cards.length; i++) {
+        if (i != index) {
+          others.add(_cards[i].copyWith(isPrimary: false));
+        }
+      }
+      _cards = [updatedPrimary, ...others];
+      _currentIndex = 0;
+
+      final storageUid = _activeUserId.isNotEmpty ? _activeUserId : ownerId;
+      if (storageUid.isNotEmpty) {
+        await _cacheCardsLocally(storageUid, _cards);
+      }
+
+      _successMessage = 'Primary Smart Card updated!';
+      return true;
+    } catch (e) {
+      _errorMessage = 'Failed to set primary card: $e';
+      return false;
+    } finally {
+      _isBusy = false;
+      _notify();
+    }
   }
 
   void clearProfileImage() {
@@ -927,6 +1068,166 @@ class CardViewModel extends Notifier<CardState> {
     _notify();
   }
 
+  /// Syncs a newly saved Google Map business location into the active card details.
+  void applySyncedBusinessLocation(
+    BusinessLocationData location, {
+    int? targetWorkProfileId,
+  }) {
+    if (_selectedCardDetails != null &&
+        (targetWorkProfileId == null ||
+            currentCard?.workProfileId == targetWorkProfileId ||
+            currentCard?.isPrimary == true)) {
+      _selectedCardDetails!.businessLocation = location;
+      _notify();
+    }
+  }
+
+  /// Saves pinned Google Map location for the currently active card via
+  /// PUT /api/v1/users/:userId/profile with exact `{ "businessLocation": ... }`.
+  Future<bool> updateBusinessLocation(BusinessLocationData location) async {
+    final activeCard = currentCard;
+    final targetUserId = (activeCard != null && activeCard.accountUserId > 0)
+        ? activeCard.accountUserId.toString()
+        : userId;
+    if (targetUserId.trim().isEmpty) {
+      unawaited(DioClient.triggerSessionExpiredRedirect());
+      return false;
+    }
+
+    final int? wpId =
+        (activeCard != null && activeCard.workProfileId > 0)
+            ? activeCard.workProfileId
+            : null;
+
+    _isBusy = true;
+    _errorMessage = null;
+    _notify();
+
+    try {
+      await _userRepository.updateUserProfile(
+        targetUserId,
+        location.toPayload(),
+        workProfileId: wpId,
+      );
+
+      final localSource = ProfileLocalDataSource();
+      await localSource.saveBusinessLocation(
+        targetUserId,
+        location,
+        workProfileId: wpId,
+      );
+      if (activeCard == null || activeCard.isPrimary || _cards.length <= 1) {
+        await localSource.saveBusinessLocation(targetUserId, location);
+        if (wpId != null && wpId > 0) {
+          try {
+            await _userRepository.updateUserProfile(
+              targetUserId,
+              location.toPayload(),
+            );
+          } catch (_) {}
+        }
+        try {
+          final profileVm = ref.read(profileViewModelProvider.notifier);
+          profileVm.applySyncedBusinessLocation(location);
+          final existingUser = profileVm.user;
+          if (existingUser != null) {
+            final synced = existingUser.copyWith(businessLocation: location);
+            ref.read(authViewModelProvider.notifier).updateUser(synced);
+            unawaited(localSource.saveUser(synced));
+          }
+        } catch (_) {}
+      }
+
+      if (_cards.isNotEmpty &&
+          _currentIndex >= 0 &&
+          _currentIndex < _cards.length) {
+        _cards[_currentIndex] =
+            _cards[_currentIndex].copyWith(businessLocation: location);
+        await _cacheCardsLocally(targetUserId, _cards);
+      }
+
+      if (_selectedCardDetails != null) {
+        _selectedCardDetails!.businessLocation = location;
+      }
+      _successMessage = 'Business location saved successfully!';
+      return true;
+    } catch (e) {
+      _errorMessage = 'Failed to save business location: $e';
+      return false;
+    } finally {
+      _isBusy = false;
+      _notify();
+    }
+  }
+
+  /// Clears pinned Map Location for the currently active card directly.
+  Future<bool> clearBusinessLocation() async {
+    final activeCard = currentCard;
+    final targetUserId = (activeCard != null && activeCard.accountUserId > 0)
+        ? activeCard.accountUserId.toString()
+        : userId;
+    if (targetUserId.trim().isEmpty) {
+      unawaited(DioClient.triggerSessionExpiredRedirect());
+      return false;
+    }
+
+    final int? wpId =
+        (activeCard != null && activeCard.workProfileId > 0)
+            ? activeCard.workProfileId
+            : null;
+
+    _isBusy = true;
+    _errorMessage = null;
+    _notify();
+
+    try {
+      await _userRepository.updateUserProfile(
+        targetUserId,
+        <String, dynamic>{
+          'businessLocation': null,
+          'business_location': null,
+        },
+        workProfileId: wpId,
+      );
+
+      final localSource = ProfileLocalDataSource();
+      await localSource.clearBusinessLocation(targetUserId, workProfileId: wpId);
+      if (activeCard == null || activeCard.isPrimary || _cards.length <= 1) {
+        await localSource.clearBusinessLocation(targetUserId);
+        if (wpId != null && wpId > 0) {
+          try {
+            await _userRepository.updateUserProfile(
+              targetUserId,
+              <String, dynamic>{
+                'businessLocation': null,
+                'business_location': null,
+              },
+            );
+          } catch (_) {}
+        }
+      }
+
+      if (_cards.isNotEmpty &&
+          _currentIndex >= 0 &&
+          _currentIndex < _cards.length) {
+        _cards[_currentIndex] =
+            _cards[_currentIndex].copyWith(clearBusinessLocation: true);
+        await _cacheCardsLocally(targetUserId, _cards);
+      }
+
+      if (_selectedCardDetails != null) {
+        _selectedCardDetails!.businessLocation = null;
+      }
+      _successMessage = 'Map location cleared!';
+      return true;
+    } catch (e) {
+      _errorMessage = 'Failed to clear map location: $e';
+      return false;
+    } finally {
+      _isBusy = false;
+      _notify();
+    }
+  }
 
   Future<Map<String, dynamic>?> fetchPincodeDetails(String pincode) async {
     try {

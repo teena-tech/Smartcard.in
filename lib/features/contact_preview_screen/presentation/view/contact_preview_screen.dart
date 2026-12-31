@@ -138,7 +138,7 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
           preservedPhoto,
         ]),
         imagePath: widget.imagePath ?? widget.contact.imagePath,
-        syncStatus: 'synced',
+        syncStatus: 'pending',
         updatedAt: DateTime.now(),
       );
 

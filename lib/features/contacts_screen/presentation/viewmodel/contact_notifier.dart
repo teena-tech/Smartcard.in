@@ -6,7 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/app_contact.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_contact_model.dart';
 import 'package:smartcard_flutter/core/database/sqlite_database.dart';
+import 'package:smartcard_flutter/core/services/backend_sync_service.dart';
 import 'package:smartcard_flutter/core/services/device_contact_service.dart';
+import 'package:smartcard_flutter/core/services/group_service.dart';
 import 'package:smartcard_flutter/core/services/group_storage.dart';
 import 'package:smartcard_flutter/core/utils/permission_helper.dart';
 import 'package:smartcard_flutter/core/utils/phone_normalizer.dart';
@@ -73,9 +75,27 @@ class ContactListState {
 }
 
 class ContactNotifier extends Notifier<ContactListState> {
+  bool _attached = false;
+  bool _initialized = false;
+
+  ContactNotifier() {
+    _ensureInitialized();
+  }
+
+  void _ensureInitialized() {
+    if (_initialized) return;
+    _initialized = true;
+    _initContactProvider();
+  }
+
   @override
   ContactListState build() {
-    _initContactProvider();
+    _attached = true;
+    ref.onDispose(() {
+      _attached = false;
+      _databaseSubscription?.cancel();
+    });
+    _ensureInitialized();
     return _buildState();
   }
 
@@ -96,6 +116,7 @@ class ContactNotifier extends Notifier<ContactListState> {
   }
 
   void _notify() {
+    if (!_attached) return;
     state = _buildState();
   }
   final DeviceContactService _contactService = DeviceContactService();
@@ -119,6 +140,11 @@ class ContactNotifier extends Notifier<ContactListState> {
   // Global static memory cache for 0ms instant loading
   static List<AppContact>? _globalMemoryCachedContacts;
 
+  /// Clears static in-memory caches on logout / user switch.
+  static void resetGlobalMemoryCache() {
+    _globalMemoryCachedContacts = null;
+  }
+
   // O(1) Lookup and Memoization caches
   Map<String, List<AppContact>> _groupedContactsCache = {};
   final Map<String, AppContact> _phoneLookupIndex = {};
@@ -126,6 +152,9 @@ class ContactNotifier extends Notifier<ContactListState> {
   final Map<String, AppContact> _idLookupIndex = {};
   final Set<String> _favoritePhoneDigits = {};
   final Set<String> _favoriteEmails = {};
+  final Set<String> _persistedFavoritePhones = {};
+  final Set<String> _persistedFavoriteEmails = {};
+  bool _didRestoreFavoritesFromServer = false;
 
   void _initContactProvider() {
     if (_globalMemoryCachedContacts != null && _globalMemoryCachedContacts!.isNotEmpty) {
@@ -133,7 +162,127 @@ class ContactNotifier extends Notifier<ContactListState> {
       _applyFilterAndSearch();
     }
     _initDatabaseListener();
+    _loadPersistedFavorites();
     _loadCachedContacts();
+    unawaited(restoreFavoritesFromServer());
+  }
+
+  Future<void> _loadPersistedFavorites() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final ids = prefs.getStringList('favorites_device_ids_v1') ?? const [];
+      final phones = prefs.getStringList('favorites_phone_digits_v1') ?? const [];
+      final emails = prefs.getStringList('favorites_emails_v1') ?? const [];
+      bool changed = false;
+      for (final id in ids) {
+        if (id.trim().isNotEmpty && _favoriteIds.add(id.trim())) changed = true;
+      }
+      for (final p in phones) {
+        if (p.trim().length >= 7 && _persistedFavoritePhones.add(p.trim())) {
+          changed = true;
+        }
+      }
+      for (final e in emails) {
+        final clean = e.trim().toLowerCase();
+        if (clean.isNotEmpty && _persistedFavoriteEmails.add(clean)) {
+          changed = true;
+        }
+      }
+      if (changed && _contacts.isNotEmpty) {
+        _applyPersistedFavoritesToLoadedContacts();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _savePersistedFavorites() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('favorites_device_ids_v1', _favoriteIds.toList());
+      await prefs.setStringList(
+          'favorites_phone_digits_v1', _persistedFavoritePhones.toList());
+      await prefs.setStringList(
+          'favorites_emails_v1', _persistedFavoriteEmails.toList());
+    } catch (_) {}
+  }
+
+  /// Restores starred favorites from the server after app uninstall / reinstall,
+  /// and pushes any existing local favorites that are not yet on the server.
+  Future<void> restoreFavoritesFromServer({bool force = false}) async {
+    if (_didRestoreFavoritesFromServer && !force) return;
+    _didRestoreFavoritesFromServer = true;
+    try {
+      final remote = await BackendSyncService().fetchFavoritesFromServer();
+      final bool hasMissingLocalOnServer =
+          (_favoriteIds.isNotEmpty &&
+              (remote == null || _favoriteIds.any((id) => !remote.deviceIds.contains(id)))) ||
+          (_persistedFavoritePhones.isNotEmpty &&
+              (remote == null ||
+                  _persistedFavoritePhones.any((p) => !remote.phoneDigits.contains(p)))) ||
+          (_persistedFavoriteEmails.isNotEmpty &&
+              (remote == null ||
+                  _persistedFavoriteEmails.any((e) => !remote.emails.contains(e))));
+
+      bool changed = false;
+      if (remote != null) {
+        for (final id in remote.deviceIds) {
+          if (_favoriteIds.add(id)) changed = true;
+        }
+        for (final p in remote.phoneDigits) {
+          if (_persistedFavoritePhones.add(p)) changed = true;
+        }
+        for (final e in remote.emails) {
+          if (_persistedFavoriteEmails.add(e)) changed = true;
+        }
+      }
+      if (changed) {
+        await _savePersistedFavorites();
+        _applyPersistedFavoritesToLoadedContacts();
+      }
+      if (hasMissingLocalOnServer) {
+        unawaited(
+          BackendSyncService().syncMergedFavoritesToServer(
+            addDeviceIds: _favoriteIds,
+            addPhoneDigits: _persistedFavoritePhones,
+            addEmails: _persistedFavoriteEmails,
+          ),
+        );
+      }
+    } catch (_) {}
+  }
+
+  bool _isContactPersistedFavorite(AppContact c) {
+    if (c.isFavorite || _favoriteIds.contains(c.id)) return true;
+    for (final p in c.phones) {
+      final p10 = PhoneNormalizer.last10(p.number);
+      if (p10.length >= 7 && _persistedFavoritePhones.contains(p10)) {
+        return true;
+      }
+    }
+    for (final e in c.emails) {
+      final clean = e.address.trim().toLowerCase();
+      if (clean.isNotEmpty && _persistedFavoriteEmails.contains(clean)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _applyPersistedFavoritesToLoadedContacts() {
+    if (_contacts.isEmpty) return;
+    bool updatedAny = false;
+    _contacts = _contacts.map((c) {
+      final fav = _isContactPersistedFavorite(c);
+      if (fav != c.isFavorite) {
+        updatedAny = true;
+        return c.copyWith(isFavorite: fav);
+      }
+      return c;
+    }).toList();
+    if (updatedAny) {
+      _applyFilterAndSearch();
+      _persistCachedContacts();
+      _notify();
+    }
   }
 
   /// Load cached contacts immediately so the UI renders instantly on launch
@@ -303,10 +452,12 @@ class ContactNotifier extends Notifier<ContactListState> {
 
   /// Helper for unit/widget tests
   void setContactsForTesting(List<AppContact> list) {
+    _initialized = true;
     _permissionState = ContactPermissionState.granted;
     _isLoading = false;
     _contacts = List.from(list);
     _filteredContacts = List.from(list);
+    _globalMemoryCachedContacts = List.from(list);
     _recomputeGroupedContacts();
     _rebuildLookupIndices();
     _notify();
@@ -392,7 +543,7 @@ class ContactNotifier extends Notifier<ContactListState> {
           continue;
         }
 
-        final isFav = _favoriteIds.contains(c.id) || c.isFavorite;
+        final isFav = _isContactPersistedFavorite(c);
         final storedGroupIds = _groupStorage.getGroupIdsForContact(c.id).toList();
         final combinedGroupIds = {...c.groupIds, ...storedGroupIds}.toList();
         deduplicated.add(c.copyWith(
@@ -435,7 +586,14 @@ class ContactNotifier extends Notifier<ContactListState> {
             emails: sc.email.isNotEmpty ? [ContactEmail(address: sc.email, label: 'Work')] : [],
             websites: sc.website.isNotEmpty ? [ContactWebsite(url: sc.website, label: 'Work')] : [],
             addresses: sc.address.isNotEmpty ? [ContactAddress(address: sc.address, label: 'Work')] : [],
-            isFavorite: sc.isFavorite || _favoriteIds.contains(sc.id),
+            isFavorite: sc.isFavorite ||
+                _favoriteIds.contains(sc.id) ||
+                (PhoneNormalizer.last10(sc.phone).length >= 7 &&
+                    _persistedFavoritePhones
+                        .contains(PhoneNormalizer.last10(sc.phone))) ||
+                (sc.email.trim().isNotEmpty &&
+                    _persistedFavoriteEmails
+                        .contains(sc.email.trim().toLowerCase())),
           ));
         }
       } catch (err) {
@@ -446,6 +604,7 @@ class ContactNotifier extends Notifier<ContactListState> {
 
       _applyFilterAndSearch();
       _errorMessage = null;
+      unawaited(restoreFavoritesFromServer(force: _favoriteIds.isEmpty && _persistedFavoritePhones.isEmpty));
       _persistCachedContacts();
     } catch (e) {
       _errorMessage = 'Failed to load Android contacts: $e';
@@ -481,20 +640,77 @@ class ContactNotifier extends Notifier<ContactListState> {
     _notify();
   }
 
-  /// Toggle contact favorite status
+  /// Toggle contact favorite status and persist locally + to server
   Future<void> toggleFavorite(AppContact contact) async {
-    final willBeFavorite = !contact.isFavorite;
+    await setFavorite(contact, !contact.isFavorite);
+  }
+
+  /// Explicitly set contact favorite status (keeps ScannedContact & AppContact in sync)
+  Future<void> setFavorite(AppContact contact, bool willBeFavorite) async {
+    final contactPhones = <String>{};
+    for (final p in contact.phones) {
+      final p10 = PhoneNormalizer.last10(p.number);
+      if (p10.length >= 7) contactPhones.add(p10);
+    }
+    final contactEmails = <String>{};
+    for (final e in contact.emails) {
+      final clean = e.address.trim().toLowerCase();
+      if (clean.isNotEmpty) contactEmails.add(clean);
+    }
+
     if (willBeFavorite) {
       _favoriteIds.add(contact.id);
+      _persistedFavoritePhones.addAll(contactPhones);
+      _persistedFavoriteEmails.addAll(contactEmails);
     } else {
       _favoriteIds.remove(contact.id);
+      _persistedFavoritePhones.removeAll(contactPhones);
+      _persistedFavoriteEmails.removeAll(contactEmails);
     }
 
     final index = _contacts.indexWhere((c) => c.id == contact.id);
     if (index != -1) {
       _contacts[index] = contact.copyWith(isFavorite: willBeFavorite);
       _applyFilterAndSearch();
+      _persistCachedContacts();
       _notify();
+    }
+    unawaited(_savePersistedFavorites());
+
+    if (willBeFavorite) {
+      unawaited(
+        BackendSyncService().syncMergedFavoritesToServer(
+          addDeviceIds: {contact.id},
+          addPhoneDigits: contactPhones,
+          addEmails: contactEmails,
+        ),
+      );
+    } else {
+      final stillFavPhones = <String>{};
+      final stillFavEmails = <String>{};
+      for (final c in _contacts) {
+        if (!c.isFavorite && !_favoriteIds.contains(c.id)) continue;
+        for (final p in c.phones) {
+          final p10 = PhoneNormalizer.last10(p.number);
+          if (p10.length >= 7) stillFavPhones.add(p10);
+        }
+        for (final e in c.emails) {
+          final clean = e.address.trim().toLowerCase();
+          if (clean.isNotEmpty) stillFavEmails.add(clean);
+        }
+      }
+      _persistedFavoritePhones.addAll(stillFavPhones);
+      _persistedFavoriteEmails.addAll(stillFavEmails);
+      final phonesToRemove = contactPhones.difference(_persistedFavoritePhones);
+      final emailsToRemove = contactEmails.difference(_persistedFavoriteEmails);
+
+      unawaited(
+        BackendSyncService().syncMergedFavoritesToServer(
+          removeDeviceIds: {contact.id},
+          removePhoneDigits: phonesToRemove,
+          removeEmails: emailsToRemove,
+        ),
+      );
     }
   }
 
@@ -511,6 +727,7 @@ class ContactNotifier extends Notifier<ContactListState> {
       if (created != null) {
         if (assignGroupIds.isNotEmpty) {
           await _groupStorage.setGroupsForContact(created.id, assignGroupIds);
+          unawaited(GroupService().getAllGroups(withContactCount: false));
         }
         final withGroups = created.copyWith(groupIds: assignGroupIds);
         _contacts.add(withGroups);
@@ -525,6 +742,7 @@ class ContactNotifier extends Notifier<ContactListState> {
       final fallbackContact = contact.copyWith(id: fallbackId, groupIds: assignGroupIds);
       if (assignGroupIds.isNotEmpty) {
         await _groupStorage.setGroupsForContact(fallbackId, assignGroupIds);
+        unawaited(GroupService().getAllGroups(withContactCount: false));
       }
       _contacts.add(fallbackContact);
       _contacts.sort((a, b) => a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()));
@@ -573,6 +791,7 @@ class ContactNotifier extends Notifier<ContactListState> {
       final finalContact = updated ?? contact;
       if (newGroupIds != null) {
         await _groupStorage.setGroupsForContact(finalContact.id, newGroupIds);
+        unawaited(GroupService().getAllGroups(withContactCount: false));
       }
       final withGroups = finalContact.copyWith(groupIds: newGroupIds ?? finalContact.groupIds);
       final index = _contacts.indexWhere((c) => c.id == contact.id);
@@ -600,6 +819,7 @@ class ContactNotifier extends Notifier<ContactListState> {
   Future<bool> deleteContact(AppContact contact, {dynamic contactViewModel}) async {
     try {
       await _groupStorage.setGroupsForContact(contact.id, []);
+      unawaited(GroupService().getAllGroups(withContactCount: false));
       bool success = false;
       try {
         success = await _contactService.deleteContact(contact.id);

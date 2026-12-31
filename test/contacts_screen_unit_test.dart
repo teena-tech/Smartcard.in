@@ -30,8 +30,16 @@ void main() {
     required ThemeViewModel themeViewModel,
     required AuthViewModel authViewModel,
   }) {
-    return const ProviderScope(
-      child: MaterialApp(
+    return ProviderScope(
+      overrides: [
+        contactNotifierProvider.overrideWith(() => contactNotifier),
+        groupNotifierProvider.overrideWith(() => groupNotifier),
+        contactViewModelProvider.overrideWith(() => contactViewModel),
+        dashboardViewModelProvider.overrideWith(() => dashboardViewModel),
+        themeViewModelProvider.overrideWith(() => themeViewModel),
+        authViewModelProvider.overrideWith(() => authViewModel),
+      ],
+      child: const MaterialApp(
         home: Scaffold(
           body: ContactsScreen(),
         ),

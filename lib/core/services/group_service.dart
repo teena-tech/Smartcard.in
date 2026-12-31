@@ -1,19 +1,115 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_contacts/flutter_contacts.dart' as fc;
+import 'package:smartcard_flutter/core/services/backend_sync_service.dart';
 import 'package:smartcard_flutter/core/services/group_storage.dart';
 
 class GroupService {
   final GroupStorage _storage = GroupStorage();
+  static bool _didInitialServerRestore = false;
+  static Future<void>? _initialRestoreFuture;
+
+  /// Syncs a single group's privacy-safe IDs (device_contact_ids + card_contact_ids) to server.
+  Future<void> _syncGroupToServer(String groupId, String groupName) async {
+    if (groupId.trim().isEmpty || groupName.trim().isEmpty) return;
+    await _storage.init();
+    final ids = _storage.getContactIdsForGroup(groupId).toList();
+    final deviceIds = <String>[];
+    final cardIds = <int>[];
+    for (final rawId in ids) {
+      if (rawId.startsWith('card_')) {
+        final parsed = int.tryParse(rawId.substring(5));
+        if (parsed != null && parsed > 0) cardIds.add(parsed);
+      } else {
+        deviceIds.add(rawId);
+      }
+    }
+    await BackendSyncService().syncContactGroups([
+      {
+        'local_group_id': groupId,
+        'name': groupName,
+        'device_contact_ids': deviceIds,
+        'card_contact_ids': cardIds,
+      }
+    ]);
+  }
+
+  /// Syncs all local groups (IDs only, no personal info) to the server database.
+  Future<void> syncAllGroupsToServer(List<fc.Group> groups) async {
+    if (groups.isEmpty) return;
+    await _storage.init();
+    final payload = <Map<String, dynamic>>[];
+    for (final g in groups) {
+      final gid = (g.id ?? '').trim();
+      if (gid.isEmpty) continue;
+      final ids = _storage.getContactIdsForGroup(gid).toList();
+      final deviceIds = <String>[];
+      final cardIds = <int>[];
+      for (final rawId in ids) {
+        if (rawId.startsWith('card_')) {
+          final parsed = int.tryParse(rawId.substring(5));
+          if (parsed != null && parsed > 0) cardIds.add(parsed);
+        } else {
+          deviceIds.add(rawId);
+        }
+      }
+      payload.add({
+        'local_group_id': gid,
+        'name': g.name,
+        'device_contact_ids': deviceIds,
+        'card_contact_ids': cardIds,
+      });
+    }
+    await BackendSyncService().syncContactGroups(payload);
+  }
+
+  /// Restores saved group -> contact ID mappings from server (useful after reinstall/new device).
+  Future<void> restoreGroupsFromServer() async {
+    await _storage.init();
+    final remoteGroups = await BackendSyncService().fetchContactGroups();
+    for (final g in remoteGroups) {
+      final localId = g['local_group_id']?.toString().trim() ?? '';
+      if (localId.isEmpty || localId == BackendSyncService.favoritesSyncGroupId) {
+        continue;
+      }
+      final restoredIds = <String>[];
+      if (g['device_contact_ids'] is List) {
+        for (final did in (g['device_contact_ids'] as List)) {
+          final s = did?.toString().trim() ?? '';
+          if (s.isNotEmpty) restoredIds.add(s);
+        }
+      }
+      if (g['card_contact_ids'] is List) {
+        for (final cid in (g['card_contact_ids'] as List)) {
+          final s = cid?.toString().trim() ?? '';
+          if (s.isNotEmpty) restoredIds.add('card_$s');
+        }
+      }
+      if (restoredIds.isNotEmpty) {
+        await _storage.addContactsToGroup(localId, restoredIds);
+      }
+    }
+  }
 
   /// Fetch all contact groups directly from Android Contacts Provider
   Future<List<fc.Group>> getAllGroups({bool withContactCount = true}) async {
     await _storage.init();
+    if (!_didInitialServerRestore) {
+      _didInitialServerRestore = true;
+      _initialRestoreFuture = restoreGroupsFromServer();
+    }
     try {
+      if (_initialRestoreFuture != null) {
+        try {
+          await _initialRestoreFuture;
+        } catch (_) {}
+      }
       final groups = await fc.FlutterContacts.groups.getAll(
         withContactCount: withContactCount,
       );
       // Sort alphabetically by group name
       groups.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      unawaited(syncAllGroupsToServer(groups));
       return groups;
     } catch (e) {
       debugPrint('Error fetching contact groups from native API: $e');
@@ -28,6 +124,10 @@ class GroupService {
 
     try {
       final created = await fc.FlutterContacts.groups.create(trimmedName);
+      final createdId = (created.id ?? '').trim();
+      if (createdId.isNotEmpty) {
+        unawaited(_syncGroupToServer(createdId, created.name));
+      }
       return created;
     } catch (e) {
       debugPrint('Error creating contact group "$name": $e');
@@ -43,6 +143,7 @@ class GroupService {
     try {
       final group = fc.Group(id: groupId, name: trimmedName);
       await fc.FlutterContacts.groups.update(group);
+      unawaited(_syncGroupToServer(groupId, trimmedName));
       return true;
     } catch (e) {
       debugPrint('Error updating group "$groupId": $e');
@@ -56,6 +157,7 @@ class GroupService {
     if (groupId.isEmpty) return false;
 
     await _storage.deleteGroup(groupId);
+    unawaited(BackendSyncService().deleteContactGroupOnServer(groupId));
 
     try {
       await fc.FlutterContacts.groups.delete(groupId);
@@ -85,6 +187,7 @@ class GroupService {
     } catch (e) {
       debugPrint('Native group addContacts error (non-fatal, stored locally): $e');
     }
+    unawaited(getAllGroups(withContactCount: false).then(syncAllGroupsToServer));
     return true;
   }
 
@@ -107,6 +210,7 @@ class GroupService {
     } catch (e) {
       debugPrint('Native group removeContacts error (non-fatal, stored locally): $e');
     }
+    unawaited(getAllGroups(withContactCount: false).then(syncAllGroupsToServer));
     return true;
   }
 

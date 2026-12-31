@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:smartcard_flutter/core/services/api_config.dart';
+import 'package:smartcard_flutter/core/services/dio_client.dart';
 import 'package:smartcard_flutter/core/network/api_constants.dart';
 import 'package:smartcard_flutter/core/network/api_exceptions.dart';
 
@@ -45,16 +47,29 @@ class DioService {
           options.headers['X-CSRF-Token'] = csrfToken;
         }
 
-        // Attach Authorization token if available
-        final authToken = await _storage.read(key: 'auth_token');
-        if (authToken != null) {
-          options.headers['Authorization'] = 'Bearer $authToken';
+        // Attach Authorization token if available (secure storage with SharedPreferences fallback)
+        String? authToken = await _storage.read(key: 'auth_token');
+        String? sessionId = await _storage.read(key: 'session_id');
+        if (authToken == null || authToken.trim().isEmpty || sessionId == null || sessionId.trim().isEmpty) {
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            authToken = (authToken == null || authToken.trim().isEmpty)
+                ? prefs.getString('auth_token')
+                : authToken;
+            sessionId = (sessionId == null || sessionId.trim().isEmpty)
+                ? prefs.getString('session_id')
+                : sessionId;
+          } catch (_) {}
         }
 
-        // Attach session id if available (backend may require both auth token and session header)
-        final sessionId = await _storage.read(key: 'session_id');
-        if (sessionId != null) {
-          options.headers['x-user-session'] = sessionId;
+        final cleanToken = authToken?.trim() ?? '';
+        if (cleanToken.isNotEmpty && cleanToken.toLowerCase() != 'null') {
+          options.headers['Authorization'] = 'Bearer $cleanToken';
+        }
+
+        final cleanSession = sessionId?.trim() ?? '';
+        if (cleanSession.isNotEmpty && cleanSession.toLowerCase() != 'null') {
+          options.headers['x-user-session'] = cleanSession;
         }
 
         // Attach card API key for backend routes
@@ -76,10 +91,27 @@ class DioService {
             }
           }
         }
+        if (DioClient.isMissingOrInvalidAuthPayload(response.data)) {
+          final p = response.requestOptions.path.toLowerCase();
+          if (!p.contains('login') && !p.contains('/agents')) {
+            await DioClient.triggerSessionExpiredRedirect();
+          }
+          return handler.reject(
+            DioException(
+              requestOptions: response.requestOptions,
+              response: response,
+              error: UnauthorizedException(),
+            ),
+          );
+        }
         return handler.next(response);
       },
-      onError: (DioException e, handler) {
-        if (e.response?.statusCode == 401) {
+      onError: (DioException e, handler) async {
+        if (e.response?.statusCode == 401 || DioClient.isMissingOrInvalidAuthError(e)) {
+          final p = e.requestOptions.path.toLowerCase();
+          if (!p.contains('login') && !p.contains('/agents')) {
+            await DioClient.triggerSessionExpiredRedirect();
+          }
           return handler.reject(
             DioException(
               requestOptions: e.requestOptions,

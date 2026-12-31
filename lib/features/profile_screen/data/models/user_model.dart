@@ -1,3 +1,5 @@
+import 'package:smartcard_flutter/core/services/location_helper.dart';
+
 class UserModel {
   final String? id;
   final String? email;
@@ -17,6 +19,7 @@ class UserModel {
   final String? dateOfBirth;
   final String? profession;
   final String? pincode;
+  final String? city;
   final String? district;
   final String? state;
 
@@ -24,6 +27,7 @@ class UserModel {
   final String? countryCode;
   final String? whatsappNumber;
   final String? preferredOtpMethod; // 'phone' or 'whatsapp'
+  final BusinessLocationData? businessLocation;
 
   String get displayName => "${firstName ?? ''} ${lastName ?? ''}".trim();
 
@@ -59,11 +63,13 @@ class UserModel {
     this.dateOfBirth,
     this.profession,
     this.pincode,
+    this.city,
     this.district,
     this.state,
     this.countryCode,
     this.whatsappNumber,
     this.preferredOtpMethod,
+    this.businessLocation,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -84,11 +90,13 @@ class UserModel {
       dateOfBirth:        json['date_of_birth']?.toString() ?? json['dob']?.toString(),
       profession:         json['profession']?.toString()   ?? json['designation']?.toString(),
       pincode:            json['pincode']?.toString()      ?? json['pin_code']?.toString() ?? json['zip']?.toString(),
+      city:               json['city']?.toString()         ?? json['city_name']?.toString() ?? json['town']?.toString(),
       district:           json['district']?.toString(),
       state:              json['state']?.toString(),
       countryCode:        json['country_code']?.toString() ?? json['countryCode']?.toString(),
       whatsappNumber:     json['whatsapp_number']?.toString() ?? json['whatsapp']?.toString(),
       preferredOtpMethod: json['preferred_otp_method']?.toString() ?? json['delivery_method']?.toString() ?? json['otp_channel']?.toString(),
+      businessLocation:   BusinessLocationData.fromJson(json),
     );
   }
 
@@ -110,11 +118,13 @@ class UserModel {
       'date_of_birth':        dateOfBirth,
       'profession':           profession,
       'pincode':              pincode,
+      if (city != null) 'city': city,
       'district':             district,
       'state':                state,
       'country_code':         countryCode,
       'whatsapp_number':      whatsappNumber,
       'preferred_otp_method': preferredOtpMethod,
+      if (businessLocation != null) 'businessLocation': businessLocation!.toJson(),
     };
   }
 
@@ -135,11 +145,13 @@ class UserModel {
     String? dateOfBirth,
     String? profession,
     String? pincode,
+    String? city,
     String? district,
     String? state,
     String? countryCode,
     String? whatsappNumber,
     String? preferredOtpMethod,
+    BusinessLocationData? businessLocation,
   }) {
     return UserModel(
       id:                 id                 ?? this.id,
@@ -159,11 +171,13 @@ class UserModel {
       dateOfBirth:        dateOfBirth        ?? this.dateOfBirth,
       profession:         profession         ?? this.profession,
       pincode:            pincode            ?? this.pincode,
+      city:               city               ?? this.city,
       district:           district           ?? this.district,
       state:              state              ?? this.state,
       countryCode:        countryCode        ?? this.countryCode,
       whatsappNumber:     whatsappNumber     ?? this.whatsappNumber,
       preferredOtpMethod: preferredOtpMethod ?? this.preferredOtpMethod,
+      businessLocation:   businessLocation   ?? this.businessLocation,
     );
   }
 }

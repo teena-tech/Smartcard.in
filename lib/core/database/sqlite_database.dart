@@ -1,18 +1,22 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path/path.dart';
+import 'package:smartcard_flutter/core/database/hive_scan_database.dart';
+import 'package:smartcard_flutter/core/services/location_helper.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_contact_model.dart';
 
 class SqliteDatabase {
   static const String _dbName = 'smartcards_app.db';
-  static const int _dbVersion = 4;
+  static const int _dbVersion = 6;
 
   static const String tableContacts = 'scanned_contacts';
   static const String tablePendingDeletions = 'pending_deletions';
 
   static Database? _db;
+  static Future<void>? _initFuture;
   static const String _webStorageKey = 'web_cached_contacts_json';
   static const String _webPendingDeletionsKey = 'web_cached_pending_deletions_json';
   static List<ScannedContactModel> _webMemoryContacts = [];
@@ -47,11 +51,28 @@ class SqliteDatabase {
       return;
     }
 
+    if (_db != null && _db!.isOpen) return;
+    if (_initFuture != null) {
+      await _initFuture;
+      return;
+    }
+
+    _initFuture = _openDb();
+    try {
+      await _initFuture;
+    } finally {
+      _initFuture = null;
+    }
+  }
+
+  static Future<void> _openDb() async {
     try {
       if (_db != null && _db!.isOpen) return;
 
-      final dbPath = await getDatabasesPath();
-      final path = join(dbPath, _dbName);
+      final bool isFlutterTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+      final String path = isFlutterTest
+          ? inMemoryDatabasePath
+          : join(await getDatabasesPath(), _dbName);
 
       _db = await openDatabase(
         path,
@@ -91,7 +112,9 @@ class SqliteDatabase {
               corporate_group TEXT,
               corporate_department TEXT,
               corporate_tags TEXT,
-              company_id TEXT
+              company_id TEXT,
+              device_contact_id TEXT,
+              business_location_json TEXT
             )
           ''');
 
@@ -143,6 +166,24 @@ class SqliteDatabase {
               debugPrint('📦 SQLite migration v3→v4: added corporate lead columns.');
             } catch (e) {
               debugPrint('⚠️ Migration v3→v4 warning: $e');
+            }
+          }
+          // v4 → v5: persist linked native device contact ID
+          if (oldVersion < 5) {
+            try {
+              await db.execute('ALTER TABLE $tableContacts ADD COLUMN device_contact_id TEXT');
+              debugPrint('📦 SQLite migration v4→v5: added device_contact_id column.');
+            } catch (e) {
+              debugPrint('⚠️ Migration v4→v5 warning: $e');
+            }
+          }
+          // v5 → v6: persist structured business map location
+          if (oldVersion < 6) {
+            try {
+              await db.execute('ALTER TABLE $tableContacts ADD COLUMN business_location_json TEXT');
+              debugPrint('📦 SQLite migration v5→v6: added business_location_json column.');
+            } catch (e) {
+              debugPrint('⚠️ Migration v5→v6 warning: $e');
             }
           }
         },
@@ -217,6 +258,8 @@ class SqliteDatabase {
       'corporate_department': c.corporateDepartment,
       'corporate_tags': c.corporateTags.isNotEmpty ? jsonEncode(c.corporateTags) : null,
       'company_id': c.companyId,
+      'device_contact_id': c.deviceContactId,
+      'business_location_json': c.businessLocation != null ? jsonEncode(c.businessLocation!.toJson()) : null,
     };
   }
 
@@ -250,6 +293,20 @@ class SqliteDatabase {
           parsedCorpTags = decoded.map((e) => e.toString()).toList();
         }
       } catch (_) {}
+    }
+
+    BusinessLocationData? businessLocation;
+    if (map['business_location_json'] != null && map['business_location_json'].toString().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(map['business_location_json'].toString());
+        businessLocation = BusinessLocationData.fromJson(decoded);
+      } catch (_) {}
+    }
+    if (businessLocation == null && matchedCards != null) {
+      for (final card in matchedCards) {
+        businessLocation = BusinessLocationData.fromJson(card);
+        if (businessLocation != null) break;
+      }
     }
 
     return ScannedContactModel(
@@ -308,6 +365,8 @@ class SqliteDatabase {
       corporateDepartment: map['corporate_department']?.toString(),
       corporateTags: parsedCorpTags,
       companyId: map['company_id']?.toString(),
+      deviceContactId: map['device_contact_id']?.toString(),
+      businessLocation: businessLocation,
     );
   }
 
@@ -633,6 +692,8 @@ class SqliteDatabase {
 
   /// Reconciles SmartCard contacts in SQLite database with server contacts list.
   static Future<void> reconcileSmartCardContacts(List<ScannedContactModel> serverContacts) async {
+    final numericIdPattern = RegExp(r'^\d+$');
+
     if (kIsWeb) {
       await init();
       final pendingTombstones = await getPendingDeletionTombstonesAsync();
@@ -647,14 +708,21 @@ class SqliteDatabase {
         return true;
       }).toList();
 
+      final serverIdSet = filtered.map((c) => c.id).toSet();
+      _webMemoryContacts.removeWhere((c) =>
+          c.syncStatus == 'synced' &&
+          numericIdPattern.hasMatch(c.id) &&
+          !serverIdSet.contains(c.id));
+
       for (var contact in filtered) {
         await saveContact(contact);
       }
+      await _persistWebStorage();
       debugPrint('🌐 Reconciled ${filtered.length} SmartCard contacts in Web Memory Storage.');
       return;
     }
 
-    await _getDatabaseAsync();
+    final db = await _getDatabaseAsync();
 
     final pendingTombstones = await getPendingDeletionTombstonesAsync();
     final pendingDeletionIds = <String>{};
@@ -668,16 +736,32 @@ class SqliteDatabase {
       return true;
     }).toList();
 
-    if (serverContacts.isEmpty) {
-      debugPrint('ℹ️ Server contacts response is empty. Skipping reconcile in SQLite.');
-      return;
+    final serverIdSet = filteredServerContacts.map((c) => c.id).toSet();
+
+    // Prune synced server-ID rows that no longer exist on the server (preserves pending, phone_*, matched_*, scan_* rows)
+    try {
+      final existingSynced = await db.query(
+        tableContacts,
+        columns: ['id'],
+        where: 'sync_status = ?',
+        whereArgs: ['synced'],
+      );
+      for (final row in existingSynced) {
+        final rid = row['id']?.toString() ?? '';
+        if (numericIdPattern.hasMatch(rid) && !serverIdSet.contains(rid)) {
+          await deleteContact(rid);
+          await HiveScanDatabase.deleteRecordAny(rid);
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ Stale server contact prune skipped: $e');
     }
 
-    // Only upsert valid server contacts — NEVER delete local scanned contacts or matched phone contacts!
+    // Upsert all valid server contacts
     for (var contact in filteredServerContacts) {
       await saveContact(contact);
     }
-    debugPrint('🔄 Reconciled ${filteredServerContacts.length} SmartCard contacts in SQLite (local scanned and matched contacts safely preserved).');
+    debugPrint('🔄 Reconciled ${filteredServerContacts.length} SmartCard contacts in SQLite.');
   }
 
   /// Updates the synchronization status of a contact in SQLite / Web.
@@ -761,5 +845,62 @@ class SqliteDatabase {
       debugPrint('Error fetching share logs: $e');
       return [];
     }
+  }
+
+  /// Clears all user-scoped contact rows, pending deletions, Hive boxes, and cached counts/favorites.
+  static Future<void> clearAllUserScopedData() async {
+    _webMemoryContacts.clear();
+    _webMemoryPendingDeletions.clear();
+    try {
+      await HiveScanDatabase.clearAll();
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final key in const [
+        _webStorageKey,
+        _webPendingDeletionsKey,
+        'web_share_history',
+        'cached_smart_card_count_v1',
+        'cached_scanned_count_v1',
+        'cached_phone_count_v1',
+        'cached_device_app_contacts_v1',
+        'favorites_device_ids_v1',
+        'favorites_phone_digits_v1',
+        'favorites_emails_v1',
+        'active_contacts_cache_user_id_v1',
+      ]) {
+        await prefs.remove(key);
+      }
+    } catch (_) {}
+    if (!kIsWeb) {
+      try {
+        final db = await _getDatabaseAsync();
+        await db.delete(tableContacts);
+        await db.delete(tablePendingDeletions);
+      } catch (e) {
+        debugPrint('⚠️ Error clearing SQLite user contacts: $e');
+      }
+    }
+  }
+
+  /// Ensures local SQLite/Hive/Prefs contact caches belong strictly to [userId].
+  /// If a different user logs in, wipes previous user's local caches first.
+  /// Returns true if caches were wiped due to an account change.
+  static Future<bool> ensureActiveUserScope(String userId) async {
+    final cleanUid = userId.trim();
+    if (cleanUid.isEmpty) return false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final existingUid = prefs.getString('active_contacts_cache_user_id_v1')?.trim() ?? '';
+      if (existingUid.isNotEmpty && existingUid != cleanUid) {
+        await clearAllUserScopedData();
+        await prefs.setString('active_contacts_cache_user_id_v1', cleanUid);
+        return true;
+      }
+      if (existingUid != cleanUid) {
+        await prefs.setString('active_contacts_cache_user_id_v1', cleanUid);
+      }
+    } catch (_) {}
+    return false;
   }
 }

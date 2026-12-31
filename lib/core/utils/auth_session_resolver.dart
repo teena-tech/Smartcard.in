@@ -38,6 +38,19 @@ class AuthSessionResolver {
     return null;
   }
 
+  /// Returns `true` when [token] is a JWT with an expired numeric `exp` claim.
+  static bool isJwtExpired(String token) {
+    final payload = _decodeJwtPayload(token.trim());
+    if (payload == null) return false;
+    final exp = payload['exp'];
+    if (exp is num) {
+      final expSeconds = exp > 1000000000000 ? exp ~/ 1000 : exp.toInt();
+      final nowSeconds = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      return nowSeconds >= expSeconds;
+    }
+    return false;
+  }
+
   static Map<String, dynamic>? _decodeJwtPayload(String token) {
     final parts = token.split('.');
     if (parts.length < 2) return null;

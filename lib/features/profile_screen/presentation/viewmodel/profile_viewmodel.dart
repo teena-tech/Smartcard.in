@@ -7,6 +7,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:smartcard_flutter/core/database/local_data_source/profile_local_data_source.dart';
 import 'package:smartcard_flutter/core/di/app_loading_notifier.dart';
 import 'package:smartcard_flutter/core/di/avatar_sync_notifier.dart';
+import 'package:smartcard_flutter/core/services/dio_client.dart';
+import 'package:smartcard_flutter/core/services/location_helper.dart';
 import 'package:smartcard_flutter/core/utils/international_phone_helper.dart';
 import 'package:smartcard_flutter/core/utils/local_media_store.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
@@ -106,7 +108,30 @@ class ProfileViewModel extends Notifier<ProfileUiState> {
     state = const ProfileUiState();
   }
 
+  void applySyncedBusinessLocation(BusinessLocationData location) {
+    if (state.user == null) return;
+    state = state.copyWith(
+      user: state.user!.copyWith(businessLocation: location),
+    );
+  }
+
+  static bool _isAuthErrorMessage(String msg) {
+    final lower = msg.toLowerCase();
+    return lower.contains('authorization token') ||
+        lower.contains('token is required') ||
+        lower.contains('session expired') ||
+        lower.contains('session not exist') ||
+        lower.contains('session does not exist') ||
+        lower.contains('invalid token') ||
+        lower.contains('unauthorized') ||
+        lower.contains('401');
+  }
+
   Future<void> loadProfile(String userId) async {
+    if (userId.trim().isEmpty) {
+      unawaited(DioClient.triggerSessionExpiredRedirect());
+      return;
+    }
     _setState(ProfileStatus.loading);
     try {
       await ref.read(avatarSyncProvider.notifier).hydrateForUser(userId);
@@ -149,6 +174,20 @@ class ProfileViewModel extends Notifier<ProfileUiState> {
         } catch (_) {}
 
         var updatedUser = userData.copyWith(shareCount: shareCount);
+        final localDataSource = ProfileLocalDataSource();
+        if (updatedUser.businessLocation != null) {
+          unawaited(
+            localDataSource.saveBusinessLocation(
+              userId,
+              updatedUser.businessLocation!,
+            ),
+          );
+        } else {
+          final cachedLocation = await localDataSource.getBusinessLocation(userId);
+          if (cachedLocation != null) {
+            updatedUser = updatedUser.copyWith(businessLocation: cachedLocation);
+          }
+        }
         bool isCleared = false;
         try {
           final sync = ref.read(avatarSyncProvider);
@@ -182,6 +221,11 @@ class ProfileViewModel extends Notifier<ProfileUiState> {
         );
       }
     } catch (e) {
+      if (_isAuthErrorMessage(e.toString())) {
+        unawaited(DioClient.triggerSessionExpiredRedirect());
+        _setState(ProfileStatus.error, error: e.toString());
+        return;
+      }
       final fallback = await ProfileLocalDataSource().getUser(userId) ??
           await AuthRepository().getCachedUser();
       if (fallback != null && state.user == null) {
@@ -197,6 +241,10 @@ class ProfileViewModel extends Notifier<ProfileUiState> {
   }
 
   Future<bool> updateProfile(String userId, Map<String, dynamic> updateData, {int? workProfileId}) async {
+    if (userId.trim().isEmpty) {
+      unawaited(DioClient.triggerSessionExpiredRedirect());
+      return false;
+    }
     _setState(ProfileStatus.loading);
     try {
       final updatedUser = await _repository.updateUserProfile(userId, updateData, workProfileId: workProfileId);
@@ -212,6 +260,61 @@ class ProfileViewModel extends Notifier<ProfileUiState> {
       _setState(ProfileStatus.error, error: 'Update returned empty response.');
       return false;
     } catch (e) {
+      if (_isAuthErrorMessage(e.toString())) {
+        unawaited(DioClient.triggerSessionExpiredRedirect());
+      }
+      _setState(ProfileStatus.error, error: e.toString());
+      return false;
+    }
+  }
+
+  /// Saves pinned business location via PUT /api/v1/users/:userId/profile
+  /// using exact `{ "businessLocation": { ... } }` payload.
+  Future<bool> updateBusinessLocation(
+    String userId,
+    BusinessLocationData location, {
+    int? workProfileId,
+  }) async {
+    if (userId.trim().isEmpty) {
+      unawaited(DioClient.triggerSessionExpiredRedirect());
+      return false;
+    }
+    try {
+      final updatedUser = await _repository.updateUserProfile(
+        userId,
+        location.toPayload(),
+        workProfileId: workProfileId,
+      );
+      await ProfileLocalDataSource().saveBusinessLocation(
+        userId,
+        location,
+        workProfileId: workProfileId,
+      );
+
+      final mergedUser = (updatedUser ?? state.user ?? UserModel(id: userId))
+          .copyWith(businessLocation: updatedUser?.businessLocation ?? location);
+      await _persistUserLocally(mergedUser);
+      try {
+        ref.read(authViewModelProvider.notifier).updateUser(mergedUser);
+      } catch (_) {}
+      try {
+        ref.read(cardViewModelProvider.notifier).applySyncedBusinessLocation(
+              location,
+              targetWorkProfileId: workProfileId,
+            );
+      } catch (_) {}
+
+      state = state.copyWith(
+        user: mergedUser,
+        status: ProfileStatus.loaded,
+        successMessage: 'Location saved successfully.',
+        clearError: true,
+      );
+      return true;
+    } catch (e) {
+      if (_isAuthErrorMessage(e.toString())) {
+        unawaited(DioClient.triggerSessionExpiredRedirect());
+      }
       _setState(ProfileStatus.error, error: e.toString());
       return false;
     }

@@ -1656,8 +1656,14 @@ class _CustomizeAiScreenState extends ConsumerState<CustomizeAiScreen> {
                                       if (_previewCompanyLogo.isNotEmpty) ...[
                                         const SizedBox(height: 12),
                                         Container(
-                                          constraints: const BoxConstraints(maxHeight: 100),
-                                          margin: const EdgeInsets.symmetric(horizontal: 16),
+                                          constraints: BoxConstraints(
+                                            minWidth: 82,
+                                            maxWidth: (MediaQuery.of(context).size.width - 48)
+                                                .clamp(82.0, double.infinity),
+                                            minHeight: 82,
+                                            maxHeight: 82,
+                                          ),
+                                          margin: const EdgeInsets.symmetric(horizontal: 8),
                                           child: SmartMediaImage(
                                             imageUrl: _previewCompanyLogo,
                                             localFilePath: ref.watch(avatarSyncProvider).localLogoPathsByCard[
@@ -1667,6 +1673,7 @@ class _CustomizeAiScreenState extends ConsumerState<CustomizeAiScreen> {
                                             imageVersion: ref.watch(avatarSyncProvider).logoVersionsByCard[
                                               ref.watch(cardViewModelProvider).currentCard?.workProfileId ?? 0
                                             ] ?? ref.watch(avatarSyncProvider).profileImageVersion,
+                                            height: 82,
                                             fit: BoxFit.contain,
                                           ),
                                         ),

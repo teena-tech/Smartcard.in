@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:smartcard_flutter/core/services/location_helper.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/video_item.dart';
 
 /// Parses heterogeneous backend suspension flags (`1`, `'1'`, `true`, `'true'`, `'suspended'`).
@@ -38,6 +39,12 @@ class CardModel {
   final String? profileUrl; // Computed profile link from backend (CARD_BASE_URL/profile/{id})
   final String? templateId;
   final String? templateKey;
+  final BusinessLocationData? businessLocation;
+  final bool isSearchEnabled;
+  final int? primaryCategoryId;
+  final String? searchCategory;
+  final String? searchParentCategoryName;
+  final List<String> professions;
 
   bool get isCorporate => isOrganization;
 
@@ -86,6 +93,12 @@ class CardModel {
     this.profileUrl,
     this.templateId,
     this.templateKey,
+    this.businessLocation,
+    this.isSearchEnabled = false,
+    this.primaryCategoryId,
+    this.searchCategory,
+    this.searchParentCategoryName,
+    this.professions = const [],
   });
 
 
@@ -133,6 +146,61 @@ class CardModel {
             : (fallbackName.trim().isNotEmpty ? fallbackName.trim() : 'Card $cardNo'));
     final captionName = companyName.trim().isNotEmpty ? companyName.trim() : (name.trim().isNotEmpty ? name.trim() : tabLabel);
 
+    String? pickNullableText(dynamic raw) {
+      if (raw == null) return null;
+      final s = raw.toString().trim();
+      if (s.isEmpty ||
+          s.toLowerCase() == 'null' ||
+          s.toLowerCase() == 'undefined') {
+        return null;
+      }
+      return s;
+    }
+
+    bool parseFlexibleBool(dynamic raw) {
+      if (raw == null) return false;
+      if (raw is bool) return raw;
+      if (raw is num) return raw != 0;
+      final t = raw.toString().trim().toLowerCase();
+      return t == '1' || t == 'true' || t == 'yes';
+    }
+
+    List<String> parseProfessions(dynamic raw) {
+      final result = <String>[];
+      void addName(dynamic item) {
+        if (item == null) return;
+        final text = item is Map
+            ? (item['name'] ?? item['title'] ?? '').toString().trim()
+            : item.toString().trim();
+        if (text.isNotEmpty &&
+            text.toLowerCase() != 'null' &&
+            !result.any((e) => e.toLowerCase() == text.toLowerCase())) {
+          result.add(text);
+        }
+      }
+
+      if (raw is Iterable) {
+        for (final entry in raw) {
+          addName(entry);
+        }
+      } else if (raw is String && raw.trim().isNotEmpty) {
+        final s = raw.trim();
+        try {
+          final decoded = jsonDecode(s);
+          if (decoded is Iterable) {
+            for (final entry in decoded) {
+              addName(entry);
+            }
+            return result;
+          }
+        } catch (_) {}
+        for (final part in s.split(',')) {
+          addName(part);
+        }
+      }
+      return result;
+    }
+
     return CardModel(
       userId: workProfileId,
       cardId: cardId,
@@ -148,7 +216,16 @@ class CardModel {
       tabLabel: tabLabel,
       captionName: captionName,
       isTemporary: false,
-      companyLogo: json['company_logo']?.toString() ?? json['logo']?.toString(),
+      companyLogo: () {
+        for (final candidate in [json['company_logo'], json['logo'], json['companyLogo']]) {
+          if (candidate == null) continue;
+          final s = candidate.toString().trim();
+          if (s.isNotEmpty && s.toLowerCase() != 'null' && s.toLowerCase() != 'undefined') {
+            return s;
+          }
+        }
+        return null;
+      }(),
       designation: json['designation']?.toString(),
       backgroundImage: json['background_image']?.toString() ?? json['bg_image']?.toString(),
       backgroundColor: json['bg_color']?.toString() ?? json['background_color']?.toString(),
@@ -157,7 +234,8 @@ class CardModel {
       opacity: json['opacity']?.toString(),
       profileImageName: json['profile_image']?.toString() ?? json['image']?.toString(),
       isSuspended: parseCardSuspendedFlag(
-        json['is_suspended'] ??
+        json['is_card_suspended'] ??
+            json['is_suspended'] ??
             json['suspended'] ??
             (json['status']?.toString().trim().toLowerCase() == 'suspended'
                 ? true
@@ -165,6 +243,20 @@ class CardModel {
       ),
       isOrganization: isOrg,
       profileUrl: json['profile_url']?.toString(),
+      businessLocation: BusinessLocationData.fromJson(json),
+      isSearchEnabled: parseFlexibleBool(
+        json['is_search_enabled'] ?? json['isSearchEnabled'],
+      ),
+      primaryCategoryId: int.tryParse(
+        (json['primary_category_id'] ?? json['primaryCategoryId'])?.toString() ?? '',
+      ),
+      searchCategory: pickNullableText(
+        json['category'] ?? json['search_category'] ?? json['category_name'],
+      ),
+      searchParentCategoryName: pickNullableText(
+        json['parent_category_name'] ?? json['parentCategoryName'],
+      ),
+      professions: parseProfessions(json['professions']),
     );
   }
 
@@ -196,6 +288,13 @@ class CardModel {
     String? profileUrl,
     String? templateId,
     String? templateKey,
+    BusinessLocationData? businessLocation,
+    bool clearBusinessLocation = false,
+    bool? isSearchEnabled,
+    int? primaryCategoryId,
+    String? searchCategory,
+    String? searchParentCategoryName,
+    List<String>? professions,
   }) {
     return CardModel(
       userId: userId ?? this.userId,
@@ -225,6 +324,15 @@ class CardModel {
       profileUrl: profileUrl ?? this.profileUrl,
       templateId: templateId ?? this.templateId,
       templateKey: templateKey ?? this.templateKey,
+      businessLocation: clearBusinessLocation
+          ? null
+          : (businessLocation ?? this.businessLocation),
+      isSearchEnabled: isSearchEnabled ?? this.isSearchEnabled,
+      primaryCategoryId: primaryCategoryId ?? this.primaryCategoryId,
+      searchCategory: searchCategory ?? this.searchCategory,
+      searchParentCategoryName:
+          searchParentCategoryName ?? this.searchParentCategoryName,
+      professions: professions ?? this.professions,
     );
   }
 
@@ -257,6 +365,13 @@ class CardModel {
       'profile_url': profileUrl,
       'template_id': templateId,
       'template_key': templateKey,
+      if (businessLocation != null) 'businessLocation': businessLocation!.toJson(),
+      'is_search_enabled': isSearchEnabled,
+      if (primaryCategoryId != null) 'primary_category_id': primaryCategoryId,
+      if (searchCategory != null) 'category': searchCategory,
+      if (searchParentCategoryName != null)
+        'parent_category_name': searchParentCategoryName,
+      if (professions.isNotEmpty) 'professions': professions,
     };
   }
 }
@@ -312,6 +427,7 @@ class CardProfileDetails {
   String qrLink;
   bool isSuspended;
   bool hasExplicitSuspension;
+  BusinessLocationData? businessLocation;
 
   CardProfileDetails({
     this.firstName = '',
@@ -354,6 +470,7 @@ class CardProfileDetails {
     this.qrLink = '',
     this.isSuspended = false,
     this.hasExplicitSuspension = false,
+    this.businessLocation,
   }) : videos = videos ??
             youtubeLinks
                 .where((l) => l.trim().isNotEmpty)
@@ -449,14 +566,16 @@ class CardProfileDetails {
       return '';
     }
 
-    final dynamic workSuspendedRaw = work['is_suspended'] ??
+    final dynamic workSuspendedRaw = work['is_card_suspended'] ??
+        work['is_suspended'] ??
         work['suspended'] ??
         (work['status']?.toString().trim().toLowerCase() == 'suspended'
             ? true
             : (work['status']?.toString().trim().toLowerCase() == 'active'
                 ? false
                 : null));
-    final dynamic rootSuspendedRaw = json['is_suspended'] ?? json['suspended'];
+    final dynamic rootSuspendedRaw =
+        json['is_card_suspended'] ?? json['is_suspended'] ?? json['suspended'];
     final dynamic primaryUserSuspendedRaw =
         work.isEmpty ? (user['is_suspended'] ?? user['suspended']) : null;
     final dynamic effectiveSuspendedRaw =
@@ -519,10 +638,18 @@ class CardProfileDetails {
       companyLogoName: pickNonEmpty([
         work['logo'],
         work['company_logo'],
+        work['companyLogo'],
+        json['company_logo'],
+        json['logo'],
+        user['company_logo'],
+        user['logo'],
       ]),
       qrLink: work['qr_code']?.toString() ?? user['qr_code']?.toString() ?? '',
       isSuspended: parseCardSuspendedFlag(effectiveSuspendedRaw),
       hasExplicitSuspension: effectiveSuspendedRaw != null,
+      businessLocation: BusinessLocationData.fromJson(work) ??
+          BusinessLocationData.fromJson(json) ??
+          BusinessLocationData.fromJson(user),
     );
   }
 
@@ -567,6 +694,7 @@ class CardProfileDetails {
       qrLink: qrLink,
       isSuspended: isSuspended,
       hasExplicitSuspension: hasExplicitSuspension,
+      businessLocation: businessLocation,
     );
   }
 }

@@ -95,14 +95,14 @@ class _SectionEditSheetState extends ConsumerState<SectionEditSheet> {
     _controllers['companyState'] = TextEditingController(text: details.companyState);
     _controllers['companyDistrict'] = TextEditingController(text: details.companyDistrict);
 
-    // Personal / Professional Address
-    final effectiveAddress = details.address.isNotEmpty ? details.address : details.companyAddress;
-    final effectivePincode = details.pincode.isNotEmpty ? details.pincode : details.companyPincode;
-    final effectiveCityId = details.cityId.isNotEmpty ? details.cityId : details.companyCityId;
-    final effectiveStateId = details.stateId.isNotEmpty ? details.stateId : details.companyStateId;
-    final effectiveCity = details.city.isNotEmpty ? details.city : details.companyCity;
-    final effectiveState = details.state.isNotEmpty ? details.state : details.companyState;
-    final effectiveDistrict = details.district.isNotEmpty ? details.district : details.companyDistrict;
+    // Personal / Professional Address (prefer company/work card fields first to match summary view)
+    final effectiveAddress = details.companyAddress.isNotEmpty ? details.companyAddress : details.address;
+    final effectivePincode = details.companyPincode.isNotEmpty ? details.companyPincode : details.pincode;
+    final effectiveCityId = details.companyCityId.isNotEmpty ? details.companyCityId : details.cityId;
+    final effectiveStateId = details.companyStateId.isNotEmpty ? details.companyStateId : details.stateId;
+    final effectiveCity = details.companyCity.isNotEmpty ? details.companyCity : details.city;
+    final effectiveState = details.companyState.isNotEmpty ? details.companyState : details.state;
+    final effectiveDistrict = details.companyDistrict.isNotEmpty ? details.companyDistrict : details.district;
 
     _controllers['address'] = TextEditingController(text: effectiveAddress);
     _controllers['pincode'] = TextEditingController(text: effectivePincode);
@@ -195,8 +195,9 @@ class _SectionEditSheetState extends ConsumerState<SectionEditSheet> {
     // Auto Pincode Lookups
     if (widget.sectionId == 'section-company' && details.companyPincode.length == 6) {
       _lookupPincode(details.companyPincode, isPersonal: false);
-    } else if (widget.sectionId == 'section-address' && details.pincode.length == 6) {
-      _lookupPincode(details.pincode, isPersonal: true);
+    } else if (widget.sectionId == 'section-address' &&
+        (_controllers['pincode'] as TextEditingController).text.trim().length == 6) {
+      _lookupPincode((_controllers['pincode'] as TextEditingController).text.trim(), isPersonal: true);
     }
   }
 
@@ -238,11 +239,17 @@ class _SectionEditSheetState extends ConsumerState<SectionEditSheet> {
 
           final details = viewModel.selectedCardDetails!;
           final currentCityId = isPersonal ? details.cityId : details.companyCityId;
-          final currentCityName = (isPersonal ? details.city : details.companyCity).trim().toLowerCase();
+          final controllerCity = (_controllers[isPersonal ? 'city' : 'companyCity'] as TextEditingController)
+              .text
+              .trim()
+              .toLowerCase();
+          final currentCityName = controllerCity.isNotEmpty
+              ? controllerCity
+              : (isPersonal ? details.city : details.companyCity).trim().toLowerCase();
 
           int matchedIdx = officesList.indexWhere((o) {
-            if (currentCityId.isNotEmpty && o['city_id']?.toString() == currentCityId) return true;
             if (currentCityName.isNotEmpty && o['city']?.toString().trim().toLowerCase() == currentCityName) return true;
+            if (currentCityId.isNotEmpty && o['city_id']?.toString() == currentCityId) return true;
             return false;
           });
 
@@ -458,6 +465,7 @@ class _SectionEditSheetState extends ConsumerState<SectionEditSheet> {
             if (_offices.isNotEmpty) ...[
               _buildInputLabel('Select City / PO Location *', colors),
               DropdownButtonFormField<String>(
+                key: ValueKey('office_${(_controllers['pincode'] as TextEditingController).text}_${_offices.length}_$_selectedOfficeIndex'),
                 initialValue: _selectedOfficeIndex,
                 dropdownColor: Colors.white,
                 style: AppFonts.poppins(color: colors.text, fontSize: 14),

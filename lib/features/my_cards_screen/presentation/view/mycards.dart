@@ -15,6 +15,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/contact_model.dart';
 import 'package:smartcard_flutter/features/profile_screen/data/models/user_model.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
+import 'package:smartcard_flutter/core/services/location_helper.dart';
 import 'package:smartcard_flutter/core/services/vcard_photo_service.dart';
 import 'package:smartcard_flutter/core/utils/file_downloader.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
@@ -48,6 +49,7 @@ class MyCardsScreen extends ConsumerStatefulWidget {
     required String company,
     required String phone,
     required String cardUrl,
+    BusinessLocationData? businessLocation,
   }) {
     final cleanName = name.trim();
     final cleanDesignation = designation.trim();
@@ -74,8 +76,21 @@ class MyCardsScreen extends ConsumerStatefulWidget {
       buffer.writeln('📞 $cleanPhone');
     }
 
+    if (businessLocation != null) {
+      buffer.writeln('📍 ${businessLocation.summaryDisplay}');
+    }
+
     buffer.writeln('\nLooking forward to connecting with you!');
     return buffer.toString().trim();
+  }
+
+  static String buildWebShareText(
+    String cardUrl, {
+    BusinessLocationData? businessLocation,
+  }) {
+    final cleanUrl = cardUrl.trim();
+    if (businessLocation == null) return cleanUrl;
+    return '$cleanUrl\n📍 ${businessLocation.summaryDisplay}';
   }
 
   @override
@@ -313,11 +328,20 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
     return null;
   }
 
+  static BusinessLocationData? _resolveBusinessLocation(
+    CardModel card, {
+    UserModel? user,
+  }) {
+    return card.businessLocation ??
+        (card.isPrimary ? user?.businessLocation : null);
+  }
+
   static ContactModel _buildShareContactModel(
     CardModel card, {
     required String primaryPhone,
     required String designation,
     String? profileImageUrl,
+    BusinessLocationData? businessLocation,
   }) {
     return ContactModel(
       name: card.name,
@@ -326,6 +350,9 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
       phone: primaryPhone,
       email: card.email ?? '',
       website: card.qrData,
+      address: businessLocation?.summaryDisplay,
+      latitude: businessLocation?.latitude,
+      longitude: businessLocation?.longitude,
       profileImageName: profileImageUrl,
     );
   }
@@ -335,12 +362,14 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
     required String primaryPhone,
     required String designation,
     String? profileImageUrl,
+    BusinessLocationData? businessLocation,
   }) {
     return _buildShareContactModel(
       card,
       primaryPhone: primaryPhone,
       designation: designation,
       profileImageUrl: null,
+      businessLocation: businessLocation,
     ).toVCard(includePhotoUri: false, inlinePhotoBase64: null);
   }
 
@@ -349,6 +378,7 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
     required String primaryPhone,
     required String designation,
     String? profileImageUrl,
+    BusinessLocationData? businessLocation,
   }) async {
     if (card.isSuspended) {
       _showSuspendedSnackBar('Card is suspended. Unsuspend in Manage Cards to share.');
@@ -365,6 +395,7 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
         company: card.companyName,
         phone: primaryPhone,
         cardUrl: card.qrData,
+        businessLocation: businessLocation,
       );
 
       // ignore: deprecated_member_use
@@ -386,14 +417,20 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
     }
   }
 
-  void _shareWebLink(CardModel card) {
+  void _shareWebLink(
+    CardModel card, {
+    BusinessLocationData? businessLocation,
+  }) {
     if (card.isSuspended) {
       _showSuspendedSnackBar('Card is suspended. Unsuspend in Manage Cards to share.');
       return;
     }
-    final url = card.qrData;
+    final shareText = MyCardsScreen.buildWebShareText(
+      card.qrData,
+      businessLocation: businessLocation,
+    );
     // ignore: deprecated_member_use
-    Share.share(url);
+    Share.share(shareText);
     final profileVm = ref.read(profileViewModelProvider.notifier);
     final targetUserId = profileVm.user?.id ?? card.accountUserId.toString();
     profileVm.incrementShareCount(targetUserId);
@@ -649,12 +686,14 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
                   final primaryPhone = _extractPrimaryPhone(card, user: user);
                   final designation = _resolveDesignation(card, user: user);
                   final profileImageUrl = _resolveProfileImage(card, cards, user: user);
+                  final businessLocation = _resolveBusinessLocation(card, user: user);
 
                   final vCardData = _buildContactQrVCard(
                     card,
                     primaryPhone: primaryPhone,
                     designation: designation,
                     profileImageUrl: profileImageUrl,
+                    businessLocation: businessLocation,
                   );
 
                   final qrPage = _CardQrPage(
@@ -663,6 +702,7 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
                     primaryPhone: primaryPhone,
                     designation: designation,
                     profileImageUrl: profileImageUrl,
+                    businessLocation: businessLocation,
                     contactQrKey: contactKey,
                     webQrKey: webKey,
                     colors: colors,
@@ -672,8 +712,12 @@ class _MyCardsScreenState extends ConsumerState<MyCardsScreen> {
                       primaryPhone: primaryPhone,
                       designation: designation,
                       profileImageUrl: profileImageUrl,
+                      businessLocation: businessLocation,
                     ),
-                    onShareWeb: () => _shareWebLink(card),
+                    onShareWeb: () => _shareWebLink(
+                      card,
+                      businessLocation: businessLocation,
+                    ),
                     onDownloadContactPng: () => _downloadPng(contactKey, card, qrContent: vCardData, suffix: 'Contact'),
                     onDownloadContactSvg: () => _downloadSvg(vCardData, card, suffix: 'Contact'),
                     onDownloadWebPng: () => _downloadPng(webKey, card, qrContent: card.qrData, suffix: 'Web'),
@@ -763,6 +807,7 @@ class _CardQrPage extends ConsumerStatefulWidget {
   final String primaryPhone;
   final String designation;
   final String? profileImageUrl;
+  final BusinessLocationData? businessLocation;
   final GlobalKey contactQrKey;
   final GlobalKey webQrKey;
   final AppColors colors;
@@ -780,6 +825,7 @@ class _CardQrPage extends ConsumerStatefulWidget {
     required this.primaryPhone,
     required this.designation,
     this.profileImageUrl,
+    this.businessLocation,
     required this.contactQrKey,
     required this.webQrKey,
     required this.colors,
@@ -1006,6 +1052,7 @@ class _CardQrPageState extends ConsumerState<_CardQrPage> with TickerProviderSta
       company: card.companyName,
       phone: widget.primaryPhone,
       cardUrl: card.qrData,
+      businessLocation: widget.businessLocation,
     );
 
     Clipboard.setData(ClipboardData(text: formatted));
@@ -1233,6 +1280,12 @@ class _CardQrPageState extends ConsumerState<_CardQrPage> with TickerProviderSta
   }
 
   Widget _buildCompanyHeader(CardModel card, AppColors colors, bool isContact) {
+    final avatarSync = ref.watch(avatarSyncProvider);
+    final localLogoPath = avatarSync.localLogoPathsByCard[card.workProfileId];
+    final logoVersion = avatarSync.logoVersionsByCard[card.workProfileId] ??
+        avatarSync.profileImageVersion;
+    final hasLocalLogo = localLogoPath != null && localLogoPath.isNotEmpty;
+
     final titleText = card.companyName.trim().isNotEmpty
         ? card.companyName.trim()
         : card.name.trim();
@@ -1242,35 +1295,40 @@ class _CardQrPageState extends ConsumerState<_CardQrPage> with TickerProviderSta
             rawLogo.toLowerCase() != 'undefined')
         ? UploadUrlResolver.resolve(rawLogo, type: 'logo')
         : '';
+    final hasLogo = resolvedLogo.isNotEmpty || hasLocalLogo;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          constraints: const BoxConstraints(
-            minWidth: 54,
-            maxWidth: 140,
-            minHeight: 54,
-            maxHeight: 54,
+          constraints: BoxConstraints(
+            minWidth: 82,
+            maxWidth: (MediaQuery.of(context).size.width - 24).clamp(82.0, double.infinity),
+            minHeight: 82,
+            maxHeight: 82,
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          padding: hasLogo
+              ? EdgeInsets.zero
+              : const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
           decoration: BoxDecoration(
             color: Colors.transparent,
             borderRadius: BorderRadius.circular(14),
-            border: resolvedLogo.isNotEmpty
+            border: hasLogo
                 ? null
                 : Border.all(
                     color: Colors.black.withValues(alpha: 0.12),
                     width: 1.0,
                   ),
           ),
-          child: resolvedLogo.isNotEmpty
+          child: hasLogo
               ? ClipRRect(
                   borderRadius: BorderRadius.circular(10),
                   child: SmartMediaImage(
                     imageUrl: rawLogo,
+                    localFilePath: localLogoPath,
                     mediaType: 'logo',
-                    imageVersion: UploadUrlResolver.cacheVersion,
+                    imageVersion: logoVersion,
+                    height: 82,
                     fit: BoxFit.contain,
                     errorBuilder: (_) => Center(
                       child: Text(
@@ -1542,6 +1600,7 @@ class _CardQrPageState extends ConsumerState<_CardQrPage> with TickerProviderSta
       primaryPhone: widget.primaryPhone,
       designation: widget.designation,
       profileImageUrl: widget.profileImageUrl,
+      businessLocation: widget.businessLocation,
     );
 
     final contactLabel = widget.primaryPhone.isNotEmpty

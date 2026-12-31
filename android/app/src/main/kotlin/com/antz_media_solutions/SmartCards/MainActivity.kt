@@ -1,7 +1,8 @@
-package `in`.thesmartcards.app
+package com.antz_media_solutions.SmartCards
 
 import android.content.ContentUris
 import android.content.ContentValues
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.ContactsContract
@@ -11,11 +12,13 @@ import android.provider.ContactsContract.RawContacts
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     companion object {
         private const val NATIVE_CONTACTS_CHANNEL = "com.smartcard/native_contacts_helper"
+        private const val APP_SIGNATURE_CHANNEL = "com.smartcard/app_signature"
         private val THIRD_PARTY_SYNC_ACCOUNTS = setOf(
             "com.whatsapp",
             "org.telegram.messenger",
@@ -53,6 +56,42 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APP_SIGNATURE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "getSigningCertSha1") {
+                    result.success(readSigningCertSha1())
+                } else {
+                    result.notImplemented()
+                }
+            }
+    }
+
+    private fun readSigningCertSha1(): String? {
+        return try {
+            val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = packageManager.getPackageInfo(
+                    packageName,
+                    PackageManager.GET_SIGNING_CERTIFICATES,
+                )
+                val signingInfo = info.signingInfo ?: return null
+                if (signingInfo.hasMultipleSigners()) {
+                    signingInfo.apkContentsSigners
+                } else {
+                    signingInfo.signingCertificateHistory
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val info = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+                @Suppress("DEPRECATION")
+                info.signatures
+            }
+            val firstCert = signatures?.firstOrNull() ?: return null
+            val digest = MessageDigest.getInstance("SHA-1").digest(firstCert.toByteArray())
+            digest.joinToString("") { "%02X".format(it) }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     override fun onDestroy() {

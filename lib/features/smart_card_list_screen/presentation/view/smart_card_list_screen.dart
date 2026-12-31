@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:flutter/material.dart';
+import 'package:lottie/lottie.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
@@ -13,6 +14,8 @@ import 'package:smartcard_flutter/core/widgets/premium_upgrade_dialog.dart';
 import 'package:smartcard_flutter/core/utils/card_expansion_route.dart';
 import 'package:smartcard_flutter/features/customize_menu_screen/presentation/view/customize_menu_screen.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/view/home_screen.dart';
+import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view/select_professions_screen.dart';
+import 'package:smartcard_flutter/features/smart_card_list_screen/presentation/view/widgets/my_cards_enable_guide_overlay.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
 import 'package:smartcard_flutter/core/widgets/global_bottom_nav.dart';
 import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view/manage_card_screens.dart' as new_manage_cards;
@@ -21,11 +24,86 @@ class SmartCardListScreen extends ConsumerStatefulWidget {
   final bool isTab;
   const SmartCardListScreen({super.key, this.isTab = false});
 
+  /// Resets the first-time MY CARDS guide flag for testing/replaying the 10s coach-mark.
+  static Future<void> resetGuideForTesting() =>
+      MyCardsEnableGuideOverlay.resetGuideForTesting();
+
   @override
   ConsumerState<SmartCardListScreen> createState() => _SmartCardListScreenState();
 }
 
 class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
+  final ScrollController _listScrollController = ScrollController();
+  final GlobalKey _guideTargetCardKey = GlobalKey();
+  final GlobalKey _guideTargetToggleKey = GlobalKey();
+
+  bool _showEnableGuide = false;
+  bool _checkingGuide = false;
+  bool _guideDismissedOrChecked = false;
+  int? _guideTargetCardKeyValue;
+  int? _guideTargetOriginalIndex;
+
+  @override
+  void dispose() {
+    _listScrollController.dispose();
+    super.dispose();
+  }
+
+  void _maybeTriggerFirstTimeGuide({
+    required bool isVisible,
+    required int targetIndex,
+    required int targetCardKey,
+  }) {
+    if (!isVisible ||
+        targetIndex < 0 ||
+        targetCardKey <= 0 ||
+        _showEnableGuide ||
+        _checkingGuide ||
+        _guideDismissedOrChecked) {
+      return;
+    }
+
+    _checkingGuide = true;
+    MyCardsEnableGuideOverlay.hasSeenGuide().then((seen) {
+      if (!mounted) return;
+      _checkingGuide = false;
+      if (seen) {
+        _guideDismissedOrChecked = true;
+        return;
+      }
+      // Verify the screen is still actively visible before consuming the 10s guide.
+      final stillVisible = !widget.isTab ||
+          ref.read(dashboardViewModelProvider).currentIndex == 2;
+      if (!stillVisible) return;
+
+      setState(() {
+        _showEnableGuide = true;
+        _guideTargetCardKeyValue = targetCardKey;
+        _guideTargetOriginalIndex = targetIndex;
+      });
+    });
+  }
+
+  void _handleToggleCardSearch({
+    required int cardKey,
+    required int originalIndex,
+    required bool enabled,
+  }) {
+    final cardViewModel = ref.read(cardViewModelProvider.notifier);
+    final searchVm = ref.read(cardSearchSettingsProvider.notifier);
+    searchVm.toggleCardSearch(cardKey, enabled);
+    if (enabled && mounted) {
+      cardViewModel.setCurrentIndex(originalIndex);
+      final existingProfessions =
+          ref.read(cardProfessionsProvider).professionsForKey(cardKey);
+      SelectProfessionsScreen.open(
+        context,
+        cardKey: cardKey,
+        initialSelected: existingProfessions,
+      );
+    }
+  }
+
   void _openCardProfileDetail(CardModel card, int index) {
     try {
       final cardViewModel = ref.read(cardViewModelProvider.notifier);
@@ -240,7 +318,7 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
     required VoidCallback onTap,
     BorderRadius? borderRadius,
   }) {
-    const actionColor = Color(0xFF1E293B);
+    const actionColor = AppColors.primaryRed;
     return Expanded(
       child: Material(
         color: Colors.transparent,
@@ -248,20 +326,27 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
           borderRadius: borderRadius,
           onTap: onTap,
           child: Center(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: actionColor, size: 15),
-                const SizedBox(width: 5),
-                Text(
-                  label,
-                  style: AppFonts.poppins(
-                    color: actionColor,
-                    fontWeight: FontWeight.w500,
-                    fontSize: 12,
-                  ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, color: actionColor, size: 15),
+                    const SizedBox(width: 5),
+                    Text(
+                      label,
+                      style: AppFonts.poppins(
+                        color: actionColor,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -274,6 +359,89 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
       width: 1,
       height: 18,
       color: const Color(0xFF64748B).withValues(alpha: 0.32),
+    );
+  }
+
+  Widget _buildSearchEnableToggle({
+    required int cardKey,
+    required bool isEnabled,
+    required ValueChanged<bool> onChanged,
+    GlobalKey? switchKey,
+  }) {
+    return Semantics(
+      toggled: isEnabled,
+      button: true,
+      label: isEnabled
+          ? 'Search enabled for this card'
+          : 'Enable card for category search',
+      child: GestureDetector(
+        key: ValueKey<String>('card_search_enable_toggle_$cardKey'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          AppHaptics.selection();
+          onChanged(!isEnabled);
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: isEnabled ? 0.54 : 0.42),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isEnabled
+                  ? const Color(0xFF4ADE80).withValues(alpha: 0.72)
+                  : Colors.white.withValues(alpha: 0.24),
+              width: 0.9,
+            ),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  isEnabled ? 'Enabled' : 'Enable',
+                  style: AppFonts.poppins(
+                    color: isEnabled ? const Color(0xFF86EFAC) : Colors.white,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                AnimatedContainer(
+                  key: switchKey,
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  width: 28,
+                  height: 16,
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    color: isEnabled
+                        ? const Color(0xFF22C55E)
+                        : Colors.white.withValues(alpha: 0.30),
+                  ),
+                  child: AnimatedAlign(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    alignment:
+                        isEnabled ? Alignment.centerRight : Alignment.centerLeft,
+                    child: Container(
+                      width: 12,
+                      height: 12,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -311,34 +479,13 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
           ),
           child: Row(
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Color(0xFFFBBF24),
-                      Color(0xFFF59E0B),
-                      Color(0xFFB45309),
-                    ],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFFF59E0B).withValues(alpha: 0.36),
-                      blurRadius: 10,
-                      spreadRadius: 1,
-                    ),
-                  ],
-                ),
-                child: const Center(
-                  child: Icon(
-                    Icons.contact_mail_rounded,
-                    color: Colors.white,
-                    size: 24,
-                  ),
+              SizedBox(
+                width: 52,
+                height: 52,
+                child: Lottie.asset(
+                  'assets/lottie/create_card.json',
+                  fit: BoxFit.contain,
+                  repeat: true,
                 ),
               ),
               const SizedBox(width: 14),
@@ -385,94 +532,157 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
   Widget build(BuildContext context) {
     final cardViewModel = ref.read(cardViewModelProvider.notifier);
     final cardState = ref.watch(cardViewModelProvider);
+    final searchSettings = ref.watch(cardSearchSettingsProvider);
+    final sub = ref.watch(subscriptionViewModelProvider).subscription;
+    final isUserPremium = sub != null &&
+        (sub.isActive || sub.membership.toUpperCase() == 'PREMIUM');
     final allCards = cardState.cards;
+    final bool isScreenVisible =
+        !widget.isTab || ref.watch(dashboardViewModelProvider).currentIndex == 2;
+
+    // Pick strictly ONE card to attach the first-time guide GlobalKeys onto.
+    int resolvedGuideIndex = -1;
+    int resolvedGuideCardKey = 0;
+    for (int i = 0; i < allCards.length; i++) {
+      final c = allCards[i];
+      final canEdit = c.isPrimary || isUserPremium;
+      final eligible = !c.isSuspended && canEdit && !c.isOrganization;
+      if (!eligible) continue;
+      if (resolvedGuideIndex == -1 || c.isPrimary) {
+        resolvedGuideIndex = i;
+        resolvedGuideCardKey = CardSearchSettingsState.keyForCard(c);
+        if (c.isPrimary) break;
+      }
+    }
+
+    if (isScreenVisible && resolvedGuideIndex >= 0 && !_showEnableGuide) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _maybeTriggerFirstTimeGuide(
+          isVisible: isScreenVisible,
+          targetIndex: resolvedGuideIndex,
+          targetCardKey: resolvedGuideCardKey,
+        );
+      });
+    }
 
     Widget body = Builder(
-      builder: (context) => Container(
-      width: double.infinity,
-      height: double.infinity,
-      decoration: const BoxDecoration(
-        image: DecorationImage(
-          image: AssetImage('assets/images/login.png'),
-          fit: BoxFit.cover,
-        ),
-      ),
-      child: Column(
+      builder: (context) => Stack(
         children: [
-          // ── Card List View ───────────────────────────────────────
-          Expanded(
-            child: allCards.isEmpty
-                ? Padding(
-                    padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
-                    child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.credit_card_off_outlined,
-                          size: 72,
-                          color: Colors.grey.withValues(alpha: 0.25),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'No Smart Cards Yet',
-                          style: AppFonts.poppins(
-                            color: const Color(0xFF1E293B),
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Tap "Create New Card" below to get started.',
-                          style: AppFonts.poppins(
-                            color: const Color(0xFF64748B),
-                            fontSize: 14,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
-                  ),
-                  )
-                : ListView.builder(
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      MediaQuery.paddingOf(context).top + 16,
-                      16,
-                      MediaQuery.paddingOf(context).bottom + 36,
-                    ),
-                    itemCount: allCards.length + 1,
-                    itemBuilder: (_, index) {
-                      // End of list item: Create new card CTA
-                      if (index == allCards.length) {
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 4.0, bottom: 8.0),
-                          child: _buildCreateNewCardBanner(),
-                        );
-                      }
-
-                      final card = allCards[index];
-                      final originalIndex = index;
-                      final sub = ref.read(subscriptionViewModelProvider.notifier).subscription;
-                      final isUserPremium = sub != null && (sub.isActive || sub.membership.toUpperCase() == 'PREMIUM');
-                      final canEditCard = card.isPrimary || isUserPremium;
-
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 20),
-                        child: GestureDetector(
-                          onTap: () {
-                            _openCardProfileDetail(card, originalIndex >= 0 ? originalIndex : index);
-                          },
-                          child: Stack(
-                            alignment: Alignment.center,
+          Container(
+            width: double.infinity,
+            height: double.infinity,
+            decoration: const BoxDecoration(
+              image: DecorationImage(
+                image: AssetImage('assets/images/login.png'),
+                fit: BoxFit.cover,
+              ),
+            ),
+            child: Column(
+              children: [
+                // ── Card List View ───────────────────────────────────────
+                Expanded(
+                  child: allCards.isEmpty
+                      ? Padding(
+                          padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+                          child: Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              PremiumCardWidget(
-                                card: card,
-                                margin: EdgeInsets.zero,
+                              Icon(
+                                Icons.credit_card_off_outlined,
+                                size: 72,
+                                color: Colors.grey.withValues(alpha: 0.25),
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                'No Smart Cards Yet',
+                                style: AppFonts.poppins(
+                                  color: const Color(0xFF1E293B),
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Tap "Create New Card" below to get started.',
+                                style: AppFonts.poppins(
+                                  color: const Color(0xFF64748B),
+                                  fontSize: 14,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                        )
+                      : ListView.builder(
+                          controller: _listScrollController,
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            MediaQuery.paddingOf(context).top + 16,
+                            16,
+                            MediaQuery.paddingOf(context).bottom + 36,
+                          ),
+                          itemCount: allCards.length + 1,
+                          itemBuilder: (_, index) {
+                            // End of list item: Create new card CTA
+                            if (index == allCards.length) {
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 4.0, bottom: 8.0),
+                                child: _buildCreateNewCardBanner(),
+                              );
+                            }
+
+                            final card = allCards[index];
+                            final originalIndex = index;
+                            final canEditCard = card.isPrimary || isUserPremium;
+                            final int cardKey = CardSearchSettingsState.keyForCard(card);
+                            final bool isSearchEnabled =
+                                searchSettings.preferenceForKey(cardKey).isSearchEnabled;
+                            final bool showSearchToggle =
+                                !card.isSuspended && canEditCard && !card.isOrganization;
+                            final bool isGuideTarget = index == resolvedGuideIndex;
+
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 20),
+                              child: GestureDetector(
                                 onTap: () {
                                   _openCardProfileDetail(card, originalIndex >= 0 ? originalIndex : index);
                                 },
+                                child: Stack(
+                                  key: isGuideTarget ? _guideTargetCardKey : null,
+                                  alignment: Alignment.center,
+                                  children: [
+                                    PremiumCardWidget(
+                                      card: card,
+                                      margin: EdgeInsets.zero,
+                                      topLeftAction: showSearchToggle
+                                          ? _buildSearchEnableToggle(
+                                              cardKey: cardKey,
+                                              switchKey: isGuideTarget
+                                                  ? _guideTargetToggleKey
+                                                  : null,
+                                              isEnabled: isSearchEnabled,
+                                              onChanged: (enabled) =>
+                                                  _handleToggleCardSearch(
+                                                cardKey: cardKey,
+                                                originalIndex: originalIndex >= 0
+                                                    ? originalIndex
+                                                    : index,
+                                                enabled: enabled,
+                                              ),
+                                            )
+                                          : null,
+                                onTap: () {
+                                  _openCardProfileDetail(card, originalIndex >= 0 ? originalIndex : index);
+                                },
+                                onStatusTap: () => CardActionsHelper.confirmAndToggleSuspension(
+                                  context,
+                                  ref,
+                                  card: card,
+                                  cardIndex: originalIndex >= 0 ? originalIndex : index,
+                                ),
                                 bottomActions: (!canEditCard && !card.isOrganization || card.isSuspended)
                                     ? null
                                     : Row(
@@ -622,6 +832,37 @@ class _SmartCardListScreenState extends ConsumerState<SmartCardListScreen> {
         ],
       ),
     ),
+          if (_showEnableGuide && isScreenVisible && resolvedGuideIndex >= 0)
+            Positioned.fill(
+              child: MyCardsEnableGuideOverlay(
+                targetCardKey: _guideTargetCardKey,
+                targetToggleKey: _guideTargetToggleKey,
+                scrollController: _listScrollController,
+                onDismissed: () {
+                  if (!mounted) return;
+                  setState(() {
+                    _showEnableGuide = false;
+                    _guideDismissedOrChecked = true;
+                  });
+                },
+                onTargetTap: () {
+                  final targetKey =
+                      _guideTargetCardKeyValue ?? resolvedGuideCardKey;
+                  final targetIdx =
+                      _guideTargetOriginalIndex ?? resolvedGuideIndex;
+                  final currentlyEnabled = searchSettings
+                      .preferenceForKey(targetKey)
+                      .isSearchEnabled;
+                  _handleToggleCardSearch(
+                    cardKey: targetKey,
+                    originalIndex: targetIdx,
+                    enabled: !currentlyEnabled,
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
     );
 
     if (widget.isTab) return body;

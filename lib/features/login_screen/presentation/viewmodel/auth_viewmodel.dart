@@ -3,8 +3,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 import 'package:smartcard_flutter/core/database/local_data_source/profile_local_data_source.dart';
+import 'package:smartcard_flutter/core/database/sqlite_database.dart';
 import 'package:smartcard_flutter/core/di/app_loading_notifier.dart';
+import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_notifier.dart';
+import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmodel/contact_viewmodel.dart';
 import 'package:smartcard_flutter/core/di/avatar_sync_notifier.dart';
+import 'package:smartcard_flutter/core/services/dio_client.dart';
 import 'package:smartcard_flutter/core/services/otp_autofill_service.dart';
 import 'package:smartcard_flutter/core/services/firebase_contact_sync_service.dart';
 import 'package:smartcard_flutter/core/utils/international_phone_helper.dart';
@@ -73,6 +77,9 @@ class AuthViewModel extends Notifier<AuthUiState> {
   AuthUiState build() {
     _authRepository = AuthRepository();
     _userRepository = UserRepository();
+    DioClient.onSessionExpired = () {
+      state = const AuthUiState(status: AuthStatus.unauthenticated);
+    };
     Future.microtask(() => checkAuthStatus());
     return const AuthUiState();
   }
@@ -117,12 +124,29 @@ class AuthViewModel extends Notifier<AuthUiState> {
     state = state.copyWith(clearError: true, clearSuccess: true);
   }
 
+  static bool _isAuthFailure(Object error) {
+    if (error is DioException) {
+      final statusCode = error.response?.statusCode;
+      if (statusCode == 401 || statusCode == 403) return true;
+    }
+    final msg = error.toString().toLowerCase();
+    return msg.contains('authorization token') ||
+        msg.contains('token is required') ||
+        msg.contains('session expired') ||
+        msg.contains('session not exist') ||
+        msg.contains('session does not exist') ||
+        msg.contains('invalid token') ||
+        msg.contains('unauthorized') ||
+        msg.contains('401');
+  }
+
   Future<void> checkAuthStatus() async {
     AppLoadingService.instance.startTask();
     _setState(AuthStatus.loading);
     try {
       final userId = await _authRepository.getStoredUserId();
-      if (userId != null) {
+      final hasToken = await _authRepository.hasStoredSessionToken();
+      if (userId != null && userId.trim().isNotEmpty && hasToken) {
         try {
           await ref.read(avatarSyncProvider.notifier).hydrateForUser(userId);
         } catch (_) {}
@@ -171,15 +195,17 @@ class AuthViewModel extends Notifier<AuthUiState> {
               }
             }
           }).catchError((e) async {
-            if (e is DioException && (e.response?.statusCode == 401 || e.response?.statusCode == 403)) {
+            if (_isAuthFailure(e)) {
               await _authRepository.clearTokens();
               state = state.copyWith(clearUser: true);
               _setState(AuthStatus.unauthenticated);
+              unawaited(DioClient.triggerSessionExpiredRedirect());
             }
           });
           return;
         }
 
+        DioClient.suppressLoginRedirect = true;
         try {
           final user = await _userRepository.getUserProfile(userId);
           if (user != null) {
@@ -198,20 +224,17 @@ class AuthViewModel extends Notifier<AuthUiState> {
             _setState(AuthStatus.unauthenticated);
           }
         } catch (e) {
-          bool isSessionExpired = false;
-          if (e is DioException) {
-            final statusCode = e.response?.statusCode;
-            if (statusCode == 401 || statusCode == 403) {
-              isSessionExpired = true;
-            }
-          }
-          if (isSessionExpired) {
+          if (_isAuthFailure(e)) {
             await _authRepository.clearTokens();
             state = state.copyWith(clearUser: true);
           }
           _setState(AuthStatus.unauthenticated);
+        } finally {
+          DioClient.suppressLoginRedirect = false;
         }
       } else {
+        await _authRepository.clearTokens();
+        state = state.copyWith(clearUser: true);
         _setState(AuthStatus.unauthenticated);
       }
     } catch (e) {
@@ -502,6 +525,11 @@ class AuthViewModel extends Notifier<AuthUiState> {
       } catch (_) {}
       try {
         ref.read(avatarSyncProvider.notifier).resetSession();
+      } catch (_) {}
+      try {
+        ContactViewModel.resetGlobalMemoryCacheForTesting();
+        ContactNotifier.resetGlobalMemoryCache();
+        await SqliteDatabase.clearAllUserScopedData();
       } catch (_) {}
       state = state.copyWith(clearUser: true, status: AuthStatus.unauthenticated);
       AppLoadingService.instance.endTask();

@@ -170,12 +170,13 @@ void main() {
 
       expect(
         copied,
-        '👤 Kunju Wjaiiz\n'
-        '💻 Mobile App Developer\n'
-        '🏢 antzmedia\n'
+        'Hello, here are my contact details:\n'
+        '\n'
+        'Kunju Wjaiiz\n'
+        'Mobile App Developer | antzmedia\n'
         '📞 +91 80867 50402\n'
         '\n'
-        '🔗 View Digital Card: https://smartcards.antzmedia.com/kunju',
+        'Looking forward to connecting with you!',
       );
       expect(copied, isNot(contains('Profile Image')));
     });
@@ -285,7 +286,12 @@ void main() {
       );
       await tester.pump();
 
-      final avatarFinder = find.byType(CircularProfileAvatar);
+      final avatarFinder = find.byWidgetPredicate(
+        (widget) =>
+            widget is CircularProfileAvatar &&
+            widget.imageUrl ==
+                'https://thesmartcards.in/shared-uploads/users/profile/profile_1069_1794377570321_47070.webp',
+      );
       expect(avatarFinder, findsOneWidget);
       final avatar = tester.widget<CircularProfileAvatar>(avatarFinder);
       expect(
@@ -312,7 +318,7 @@ void main() {
       final netImg = tester.widget<CachedNetworkImage>(find.byType(CachedNetworkImage));
       expect(
         netImg.imageUrl,
-        'https://thesmartcards.in/shared-uploads/users/profile/kunju.webp',
+        startsWith('https://thesmartcards.in/shared-uploads/users/profile/kunju.webp?v='),
       );
     });
 

@@ -13,6 +13,7 @@ class StatisticsGrid extends ConsumerStatefulWidget {
   final int totalViews;
   final int sharedCards;
   final int scannedCards;
+  final double horizontalPadding;
 
   const StatisticsGrid({
     super.key,
@@ -21,6 +22,7 @@ class StatisticsGrid extends ConsumerStatefulWidget {
     required this.totalViews,
     required this.sharedCards,
     required this.scannedCards,
+    this.horizontalPadding = 24.0,
   });
 
   @override
@@ -152,7 +154,7 @@ class _StatisticsGridState extends ConsumerState<StatisticsGrid> with SingleTick
         'display(views=$displayViews, shared=$displayShared, scanned=$displayScanned)');
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24.0),
+      padding: EdgeInsets.symmetric(horizontal: widget.horizontalPadding),
       child: GridView.count(
         padding: EdgeInsets.zero,
         shrinkWrap: true,
@@ -179,54 +181,59 @@ class _StatisticsGridState extends ConsumerState<StatisticsGrid> with SingleTick
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFFFB4B4), width: 1.2),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              // Spinning Dotted Circle
-              RotationTransition(
-                turns: _rotationController,
-                child: CustomPaint(
-                  size: const Size(56, 56),
-                  painter: DottedCirclePainter(color: AppColors.primaryRed),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.center,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                // Spinning Dotted Circle
+                RotationTransition(
+                  turns: _rotationController,
+                  child: CustomPaint(
+                    size: const Size(56, 56),
+                    painter: DottedCirclePainter(color: AppColors.primaryRed),
+                  ),
                 ),
-              ),
-              // Upright Text
-              Container(
-                width: 56,
-                height: 56,
-                alignment: Alignment.center,
-                padding: const EdgeInsets.all(6.0),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    value,
-                    style: AppFonts.poppins(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primaryRed,
+                // Upright Text
+                Container(
+                  width: 56,
+                  height: 56,
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.all(6.0),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      value,
+                      style: AppFonts.poppins(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primaryRed,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            title,
-            style: AppFonts.poppins(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: const Color(0xFF1E293B),
+              ],
             ),
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
+            const SizedBox(height: 8),
+            Text(
+              title,
+              style: AppFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: const Color(0xFF1E293B),
+              ),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
       ),
     );
   }

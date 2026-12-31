@@ -30,7 +30,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     await Future.wait([
       authViewModel.checkAuthStatus(),
       landingViewModel.fetchSlides(),
-      Future<void>.delayed(const Duration(milliseconds: 1500)),
+      Future<void>.delayed(const Duration(seconds: 2)),
     ]);
 
     if (!mounted) return;

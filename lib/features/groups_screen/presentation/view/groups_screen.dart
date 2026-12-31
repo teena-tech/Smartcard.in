@@ -365,19 +365,55 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
               }
             },
           ),
-          extraActions: [
-            IconButton(
-              icon: const Icon(Icons.refresh_rounded, color: Colors.white),
-              tooltip: 'Refresh Groups',
-              onPressed: () => groupNotifier.loadGroups(),
-            ),
-          ],
         ),
         body: Builder(
           builder: (context) => Padding(
           padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
           child: Column(
             children: [
+            if (!groupNotifier.isLoading)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Material(
+                    color: AppColors.primaryRed,
+                    elevation: 3,
+                    shadowColor: AppColors.primaryRed.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(24),
+                    child: InkWell(
+                      key: const ValueKey<String>('create_group_cta_button'),
+                      onTap: () => _showCreateGroupDialog(context),
+                      borderRadius: BorderRadius.circular(24),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 11,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.add_rounded,
+                              size: 20,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Create Group',
+                              style: AppFonts.poppins(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             Expanded(
               child: groupNotifier.isLoading
             ? const Center(child: CircularProgressIndicator())
@@ -527,47 +563,6 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                     ),
                   ),
             ),
-            if (!groupNotifier.isLoading)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                child: Center(
-                  child: Material(
-                    color: Colors.white,
-                    elevation: 2,
-                    shadowColor: Colors.black.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
-                    child: InkWell(
-                      onTap: () => _showCreateGroupDialog(context),
-                      borderRadius: BorderRadius.circular(14),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 28,
-                          vertical: 14,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.add_rounded,
-                              size: 20,
-                              color: AppColors.primary,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Add Group',
-                              style: AppFonts.poppins(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
           ],
         ),
         ),

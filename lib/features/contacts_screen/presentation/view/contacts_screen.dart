@@ -69,6 +69,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
   ContactFilter _lastSmartFilter = ContactFilter.all;
   String? _lastSmartGroupId;
   int _lastSmartPhoneContactsCount = -1;
+  int _lastSmartFavoritesCount = -1;
   int _lastSmartDataVersion = -1;
   int _lastSmartCardCount = -1;
   int _lastSmartAllContactsLength = -1;
@@ -80,6 +81,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
   ContactFilter _lastScansFilter = ContactFilter.all;
   String? _lastScansGroupId;
   int _lastScansPhoneContactsCount = -1;
+  int _lastScansFavoritesCount = -1;
   int _lastScansDataVersion = -1;
   int _lastScansCardCount = -1;
   int _lastScansAllContactsLength = -1;
@@ -94,6 +96,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
   Timer? _bubbleDismissTimer;
   bool _hasCheckedPermissionOnActive = false;
   StreamSubscription<SyncEvent>? _syncEventSub;
+  Future<void>? _inFlightRefresh;
 
   // Selected tab: 0 = Phone Contacts, 1 = Smart Card, 2 = Scans
   int _selectedTabIndex = 0;
@@ -173,8 +176,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
         // Trigger system OS native permission dialog directly
         final granted = await cp.requestPermissionAndLoad();
         if (mounted && granted) {
-          await _refreshDataAll(silent: false, skipDeviceSync: false);
-          await _syncDevicePhonesAndMatch(force: true);
+          await _refreshDataAll(silent: false, skipDeviceSync: false, forceMatch: true);
         } else if (mounted) {
           // Even if device contacts permission is denied, still load server smart cards & groups!
           gp.loadGroups();
@@ -189,8 +191,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
     final cp = ref.read(contactNotifierProvider.notifier);
     final granted = await cp.requestPermissionAndLoad();
     if (mounted && granted) {
-      await _refreshDataAll(silent: false, skipDeviceSync: false);
-      await _syncDevicePhonesAndMatch(force: true);
+      await _refreshDataAll(silent: false, skipDeviceSync: false, forceMatch: true);
     }
   }
 
@@ -202,8 +203,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
         final cp = ref.read(contactNotifierProvider.notifier);
         if (permState == ContactPermissionState.granted && cp.permissionState != ContactPermissionState.granted) {
           cp.checkPermission();
-          _refreshDataAll(silent: false, skipDeviceSync: false);
-          _syncDevicePhonesAndMatch(force: true);
+          _refreshDataAll(silent: false, skipDeviceSync: false, forceMatch: true);
         } else {
           _refreshDataAll(silent: true, skipDeviceSync: false);
         }
@@ -249,38 +249,55 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
     }
   }
 
-  Future<void> _refreshDataAll({bool silent = true, bool skipDeviceSync = false}) async {
+  Future<void> _refreshDataAll({
+    bool silent = true,
+    bool skipDeviceSync = false,
+    bool forceMatch = false,
+  }) async {
     if (!mounted) return;
+    if (_inFlightRefresh != null) {
+      if (!silent) {
+        await _inFlightRefresh;
+      }
+      return;
+    }
+
     final cp = ref.read(contactNotifierProvider.notifier);
     final gp = ref.read(groupNotifierProvider.notifier);
     final vm = ref.read(contactViewModelProvider.notifier);
     final dashboardVm = ref.read(dashboardViewModelProvider.notifier);
 
-    final future = () async {
+    late final Future<void> future;
+    future = () async {
       try {
-        final List<Future<dynamic>> syncTasks = [
+        await Future.wait([
           gp.loadGroups(),
           vm.loadContactsFromBackend(),
-        ];
-        if (!skipDeviceSync) {
-          syncTasks.insert(
-            0,
-            ReactiveContactSyncService().handleDatabaseChange(
-              contactNotifier: cp,
-              contactViewModel: vm,
-              dashboardViewModel: dashboardVm,
-              silent: silent,
-            ),
-          );
-        }
-        await Future.wait(syncTasks);
+        ]);
 
         if (!mounted) return;
-        await _syncDevicePhonesAndMatch(force: !silent || vm.smartCardContactsCount == 0);
+        if (!skipDeviceSync) {
+          await ReactiveContactSyncService().handleDatabaseChange(
+            contactNotifier: cp,
+            contactViewModel: vm,
+            dashboardViewModel: dashboardVm,
+            silent: silent,
+          );
+        }
+
+        if (!mounted) return;
+        await _syncDevicePhonesAndMatch(
+          force: forceMatch || !silent || vm.smartCardContactsCount == 0,
+        );
       } catch (e) {
         debugPrint('Error in _refreshDataAll: $e');
+      } finally {
+        if (identical(_inFlightRefresh, future)) {
+          _inFlightRefresh = null;
+        }
       }
     }();
+    _inFlightRefresh = future;
 
     if (!silent) {
       await future;
@@ -567,26 +584,14 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
     ContactViewModel contactViewModel,
   ) {
     final phoneCount = contactNotifier.totalCount;
-    final smartCardCount = contactViewModel.smartCardContactsCount > 0
-        ? contactViewModel.smartCardContactsCount
-        : (contactViewModel.matchedContactsCount > 0
-            ? contactViewModel.matchedContactsCount
-            : contactViewModel.allContacts.where((c) => c.isSmartCardUser).length);
-    final scannedCount = contactViewModel.scannedContactsCount > 0
-        ? contactViewModel.scannedContactsCount
-        : contactViewModel.allContacts.where((c) {
-            final src = (c.source ?? '').toLowerCase();
-            return c.id.startsWith('scan_') ||
-                src.contains('ocr') ||
-                src.contains('business_card') ||
-                src.contains('scan') ||
-                src == 'scanned' ||
-                src == 'card_scan' ||
-                (c.imagePath != null && c.imagePath!.trim().isNotEmpty && c.imagePath!.trim().toLowerCase() != 'null');
-          }).length;
+    final smartCardCount = contactViewModel.smartCardContactsCount;
+    final scannedCount = contactViewModel.scannedContactsCount;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final double hPad = screenWidth < 360 ? 12.0 : 16.0;
+    final double gap = screenWidth < 360 ? 6.0 : 8.0;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 2.0),
+      padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 4.0),
       child: Row(
         children: [
           Expanded(
@@ -596,11 +601,15 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
               isSelected: _selectedTabIndex == 0,
               icon: Icons.phone_android_rounded,
               onTap: () {
+                if (_selectedTabIndex != 0) {
+                  contactNotifier.setFilter(ContactFilter.all);
+                  contactViewModel.setActiveFilter('All');
+                }
                 setState(() => _selectedTabIndex = 0);
               },
             ),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: gap),
           Expanded(
             child: _buildTabChip(
               title: 'Smart Card',
@@ -608,13 +617,17 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
               isSelected: _selectedTabIndex == 1,
               icon: Icons.verified_rounded,
               onTap: () {
+                if (_selectedTabIndex != 1) {
+                  contactNotifier.setFilter(ContactFilter.all);
+                }
                 setState(() => _selectedTabIndex = 1);
                 contactViewModel.setActiveFilter('Matched');
-                _syncDevicePhonesAndMatch(force: contactViewModel.smartCardContactsCount == 0);
+                contactViewModel.loadContactsFromBackend();
+                _syncDevicePhonesAndMatch(force: true);
               },
             ),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: gap),
           Expanded(
             child: _buildTabChip(
               title: 'Scans',
@@ -622,8 +635,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
               isSelected: _selectedTabIndex == 2,
               icon: Icons.credit_card_rounded,
               onTap: () {
+                if (_selectedTabIndex != 2) {
+                  contactNotifier.setFilter(ContactFilter.all);
+                }
                 setState(() => _selectedTabIndex = 2);
                 contactViewModel.setActiveFilter('Scanned');
+                contactViewModel.loadContactsFromBackend();
               },
             ),
           ),
@@ -639,30 +656,40 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
     required IconData icon,
     required VoidCallback onTap,
   }) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final bool isCompact = screenWidth < 360;
     return GestureDetector(
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        height: 66,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      child: Container(
+        height: isCompact ? 62 : 68,
+        padding: EdgeInsets.symmetric(horizontal: isCompact ? 8 : 10, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFFDE8E8) : Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          gradient: isSelected
+              ? const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFFFFF1F2), Color(0xFFFEE2E2)],
+                )
+              : null,
+          color: isSelected ? null : Colors.white,
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isSelected ? AppColors.primaryRed : Colors.grey.shade200,
-            width: isSelected ? 2.0 : 1.0,
+            color: isSelected ? AppColors.primaryRed : const Color(0xFFE5E7EB),
+            width: isSelected ? 1.8 : 1.0,
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 6,
+              color: isSelected
+                  ? AppColors.primaryRed.withValues(alpha: 0.12)
+                  : Colors.black.withValues(alpha: 0.04),
+              blurRadius: isSelected ? 10 : 6,
               offset: const Offset(0, 2),
             ),
           ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -672,21 +699,29 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: AppFonts.poppins(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: isSelected ? AppColors.primaryRed : const Color(0xFF4A4A4A),
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                  color: isSelected ? AppColors.primaryRed : const Color(0xFF475569),
                 ),
               ),
             ),
-            const SizedBox(height: 3),
             Row(
               children: [
-                Icon(
-                  icon,
-                  size: 16,
-                  color: isSelected ? AppColors.primaryRed : const Color(0xFF555555),
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? AppColors.primaryRed.withValues(alpha: 0.12)
+                        : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 14,
+                    color: isSelected ? AppColors.primaryRed : const Color(0xFF475569),
+                  ),
                 ),
-                const SizedBox(width: 5),
+                const SizedBox(width: 6),
                 Expanded(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
@@ -694,9 +729,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
                     child: Text(
                       '$count',
                       style: AppFonts.poppins(
-                        fontSize: 15,
+                        fontSize: 15.5,
                         fontWeight: FontWeight.w800,
-                        color: isSelected ? AppColors.primaryRed : const Color(0xFF222222),
+                        color: isSelected ? AppColors.primaryRed : const Color(0xFF0F172A),
                       ),
                     ),
                   ),
@@ -707,6 +742,22 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
         ),
       ),
     );
+  }
+
+  List<ScannedContactModel> _getSmartOrScannedBaseList(
+    ContactViewModel vm, {
+    required bool isSmartCard,
+  }) {
+    return isSmartCard ? vm.smartCardContacts : vm.scannedContacts;
+  }
+
+  bool _isScannedContactFavorite(
+    ScannedContactModel c,
+    ContactNotifier contactNotifier,
+  ) {
+    final devC = contactNotifier.findContactByPhoneOrEmail(c.phone, c.email) ??
+        contactNotifier.findContactById(c.id);
+    return c.isFavorite || (devC?.isFavorite ?? false);
   }
 
   Widget _buildFilterChipsRow(
@@ -720,9 +771,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
 
     final int favoritesCount = _selectedTabIndex == 0
         ? contactNotifier.favoritesCount
-        : (_selectedTabIndex == 1
-            ? contactViewModel.allContacts.where((c) => (c.isMatched || (c.matchedCards != null && c.matchedCards!.isNotEmpty)) && c.isFavorite).length
-            : contactViewModel.allContacts.where((c) => c.isFavorite).length);
+        : _getSmartOrScannedBaseList(
+            contactViewModel,
+            isSmartCard: _selectedTabIndex == 1,
+          )
+            .where((c) => _isScannedContactFavorite(c, contactNotifier))
+            .length;
 
     return SizedBox(
       height: 32,
@@ -832,21 +886,25 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
       currentQuery = contactViewModel.searchQuery;
     }
 
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final bool isCompact = screenWidth < 360;
+    final double hPad = isCompact ? 12.0 : 16.0;
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 2),
       child: Row(
         children: [
           Expanded(
             child: SizedBox(
-              height: 42,
+              height: isCompact ? 40 : 42,
               child: TextField(
                 controller: _searchController,
                 focusNode: _searchFocus,
-                style: AppFonts.poppins(fontSize: 14),
+                style: AppFonts.poppins(fontSize: isCompact ? 13 : 14),
                 decoration: InputDecoration(
                   hintText: hint,
                   hintStyle: AppFonts.poppins(
-                    fontSize: 13.5,
+                    fontSize: isCompact ? 12.5 : 13.5,
                     color: Colors.grey[500],
                   ),
                   prefixIcon: const Icon(Icons.search_rounded, size: 20),
@@ -905,8 +963,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
               },
               borderRadius: BorderRadius.circular(14),
               child: Container(
-                height: 42,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                height: isCompact ? 40 : 42,
+                padding: EdgeInsets.symmetric(horizontal: isCompact ? 10 : 12),
                 decoration: BoxDecoration(
                   gradient: AppColors.primaryGradient,
                   borderRadius: BorderRadius.circular(14),
@@ -914,18 +972,18 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.person_add_rounded,
                       color: Colors.white,
-                      size: 19,
+                      size: isCompact ? 17 : 19,
                     ),
-                    const SizedBox(width: 5),
+                    SizedBox(width: isCompact ? 4 : 5),
                     Text(
                       'Add',
                       style: AppFonts.poppins(
                         color: Colors.white,
                         fontWeight: FontWeight.w600,
-                        fontSize: 13,
+                        fontSize: isCompact ? 12.5 : 13,
                       ),
                     ),
                   ],
@@ -1145,25 +1203,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
     final filter = contactNotifier.currentFilter;
     final groupId = contactNotifier.selectedGroupId;
     final phoneCount = contactNotifier.contacts.length;
+    final favCount = contactNotifier.favoritesCount;
 
-    final List<ScannedContactModel> baseList = isSmartCard
-        ? (vm.smartCardContacts.isNotEmpty
-            ? vm.smartCardContacts
-            : vm.allContacts.where((c) => c.isSmartCardUser).toList())
-        : (vm.scannedContacts.isNotEmpty
-            ? vm.scannedContacts
-            : vm.allContacts.where((c) {
-                final src = (c.source ?? '').toLowerCase();
-                return c.id.startsWith('scan_') ||
-                    src.contains('ocr') ||
-                    src.contains('business_card') ||
-                    src.contains('scan') ||
-                    src == 'scanned' ||
-                    src == 'card_scan' ||
-                    (c.imagePath != null &&
-                        c.imagePath!.trim().isNotEmpty &&
-                        c.imagePath!.trim().toLowerCase() != 'null');
-              }).toList());
+    final List<ScannedContactModel> baseList = _getSmartOrScannedBaseList(
+      vm,
+      isSmartCard: isSmartCard,
+    );
 
     final bool isCacheEmptyWithData = filter == ContactFilter.all &&
         q.isEmpty &&
@@ -1180,7 +1225,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
             q != _lastSmartQuery ||
             filter != _lastSmartFilter ||
             groupId != _lastSmartGroupId ||
-            phoneCount != _lastSmartPhoneContactsCount)
+            phoneCount != _lastSmartPhoneContactsCount ||
+            favCount != _lastSmartFavoritesCount)
         : (vm.dataVersion != _lastScansDataVersion ||
             (_memoizedScansListItems.isEmpty && filter == ContactFilter.all && q.isEmpty && baseList.isNotEmpty) ||
             vm.scannedContacts.length != _lastScansCardCount ||
@@ -1189,7 +1235,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
             q != _lastScansQuery ||
             filter != _lastScansFilter ||
             groupId != _lastScansGroupId ||
-            phoneCount != _lastScansPhoneContactsCount));
+            phoneCount != _lastScansPhoneContactsCount ||
+            favCount != _lastScansFavoritesCount));
 
     List<ContactListItem> scannedListItems;
     List<String> availableLetters;
@@ -1211,10 +1258,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
 
       // 2. Filter by Current Filter Chip (Favorites, Groups) - ONLY when actively on that filter
       if (filter == ContactFilter.favorites) {
-        list = list.where((c) {
-          final devC = contactNotifier.findContactByPhoneOrEmail(c.phone, c.email) ?? contactNotifier.findContactById(c.id);
-          return c.isFavorite || (devC?.isFavorite ?? false);
-        }).toList();
+        list = list
+            .where((c) => _isScannedContactFavorite(c, contactNotifier))
+            .toList();
       } else if (filter == ContactFilter.group && groupId != null) {
         list = list.where((c) {
           final devC = contactNotifier.findContactByPhoneOrEmail(c.phone, c.email) ?? contactNotifier.findContactById(c.id);
@@ -1256,6 +1302,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
         _lastSmartFilter = filter;
         _lastSmartGroupId = groupId;
         _lastSmartPhoneContactsCount = phoneCount;
+        _lastSmartFavoritesCount = favCount;
         _memoizedSmartListItems = scannedListItems;
         _memoizedSmartLetters = availableLetters;
       } else {
@@ -1267,6 +1314,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
         _lastScansFilter = filter;
         _lastScansGroupId = groupId;
         _lastScansPhoneContactsCount = phoneCount;
+        _lastScansFavoritesCount = favCount;
         _memoizedScansListItems = scannedListItems;
         _memoizedScansLetters = availableLetters;
       }
@@ -1462,14 +1510,19 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
                 leadingIcon,
                 const SizedBox(width: 5),
               ],
-              Text(
-                label,
-                style: AppFonts.poppins(
-                  fontSize: 12,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected
-                      ? Colors.white
-                      : (isDark ? Colors.white : const Color(0xFF1F2937)),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 165),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                    color: isSelected
+                        ? Colors.white
+                        : (isDark ? Colors.white : const Color(0xFF1F2937)),
+                  ),
                 ),
               ),
             ],

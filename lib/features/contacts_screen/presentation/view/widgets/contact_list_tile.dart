@@ -376,9 +376,7 @@ class ContactListTile extends ConsumerWidget {
     final hasEmail = primaryEmail.isNotEmpty;
     final gradient = AvatarHelper.getGradient(displayName);
 
-    final bool isSmartCardUser = contact.isMatched ||
-        (contact.matchedUserId != null && contact.matchedUserId!.isNotEmpty) ||
-        (contact.matchedCards != null && contact.matchedCards!.isNotEmpty);
+    final bool isSmartCardUser = contact.isSmartCardUser;
 
     final bool isFavorite = contact.isFavorite || (appContact?.isFavorite ?? false);
     final devicePhoto = appContact?.photo;
@@ -709,9 +707,14 @@ class ContactListTile extends ConsumerWidget {
                   constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                   visualDensity: VisualDensity.compact,
                   onPressed: () {
-                    onFavoriteToggle();
+                    final bool targetFav = !isFavorite;
+                    ref
+                        .read(contactViewModelProvider.notifier)
+                        .setFavorite(contact.id, targetFav);
                     if (appContact != null) {
-                      ref.read(contactNotifierProvider.notifier).toggleFavorite(appContact);
+                      ref
+                          .read(contactNotifierProvider.notifier)
+                          .setFavorite(appContact, targetFav);
                     }
                   },
                 ),

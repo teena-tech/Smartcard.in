@@ -233,11 +233,17 @@ class FirebaseContactSyncService {
       final sqliteScans = await SqliteDatabase.getAllContactsAsync();
 
       final Map<String, ScannedContactModel> allScans = {};
+      bool isSyncableScan(ScannedContactModel c) =>
+          c.id.isNotEmpty &&
+          !c.id.startsWith('phone_') &&
+          !c.id.startsWith('matched_') &&
+          c.source != 'phone';
+
       for (final c in sqliteScans) {
-        if (c.id.isNotEmpty) allScans[c.id] = c;
+        if (isSyncableScan(c)) allScans[c.id] = c;
       }
       for (final c in hiveScans) {
-        if (c.id.isNotEmpty) allScans[c.id] = c;
+        if (isSyncableScan(c)) allScans[c.id] = c;
       }
 
       if (allScans.isEmpty) return;
@@ -300,6 +306,9 @@ class FirebaseContactSyncService {
 
           final docId = doc.id;
           final cId = contact.id;
+          if (cId.startsWith('phone_') || cId.startsWith('matched_') || contact.source == 'phone') {
+            continue;
+          }
           final cRawId = cId.replaceFirst('phone_', '').replaceFirst('matched_', '');
 
           // Check if contact matches any tombstone by ID

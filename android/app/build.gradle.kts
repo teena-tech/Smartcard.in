@@ -1,3 +1,4 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -10,7 +11,7 @@ plugins {
 }
 
 android {
-    namespace = "in.thesmartcards.app"
+    namespace = "com.antz_media_solutions.SmartCards"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -19,20 +20,41 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "in.thesmartcards.app"
+        applicationId = "com.antz_media_solutions.SmartCards"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         multiDexEnabled = true
+
+        val localProps = Properties()
+        val localPropsFile = rootProject.file("local.properties")
+        if (localPropsFile.exists()) {
+            FileInputStream(localPropsFile).use { localProps.load(it) }
+        }
+        var envMapsKey: String? = null
+        val envFile = rootProject.file("../.env")
+        if (envFile.exists()) {
+            envFile.readLines().forEach { rawLine ->
+                val line = rawLine.trim()
+                if (line.startsWith("GOOGLE_MAPS_API_KEY=")) {
+                    envMapsKey = line.substringAfter("GOOGLE_MAPS_API_KEY=")
+                        .trim()
+                        .removeSurrounding("\"")
+                        .removeSurrounding("'")
+                }
+            }
+        }
+        val mapsApiKey = (project.findProperty("GOOGLE_MAPS_API_KEY") as? String)?.takeIf { it.isNotBlank() }
+            ?: System.getenv("GOOGLE_MAPS_API_KEY")?.takeIf { it.isNotBlank() }
+            ?: localProps.getProperty("GOOGLE_MAPS_API_KEY")?.takeIf { it.isNotBlank() }
+            ?: envMapsKey?.takeIf { it.isNotBlank() }
+            ?: "YOUR_RESTRICTED_API_KEY"
+        manifestPlaceholders["GOOGLE_MAPS_API_KEY"] = mapsApiKey
     }
 
     signingConfigs {
@@ -48,6 +70,8 @@ android {
                     keyPassword = keystoreProperties["keyPassword"] as String
                     storeFile = keyStoreFile
                     storePassword = keystoreProperties["storePassword"] as String
+                    enableV1Signing = true
+                    enableV2Signing = true
                 }
             }
         }
@@ -56,6 +80,12 @@ android {
     buildTypes {
         val stripNativeSymbols = (project.findProperty("strip-native-symbols") as? String)
             ?.toBooleanStrictOrNull() == true
+
+        getByName("debug") {
+            signingConfigs.findByName("release")?.let {
+                signingConfig = it
+            }
+        }
 
         release {
             signingConfig = signingConfigs.findByName("release")
@@ -116,6 +146,12 @@ android {
                 "DebugProbesKt.bin"
             )
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 

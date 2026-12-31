@@ -20,6 +20,8 @@ class ContactModel {
   final String? textColor;
   final String? bgImageColor;
   final dynamic opacity;
+  final double? latitude;
+  final double? longitude;
 
   ContactModel({
     this.id = '',
@@ -41,6 +43,8 @@ class ContactModel {
     this.textColor,
     this.bgImageColor,
     this.opacity,
+    this.latitude,
+    this.longitude,
   })  : designation = jobTitle ?? designation ?? '',
         companyName = company ?? companyName ?? '';
 
@@ -111,6 +115,15 @@ class ContactModel {
       if (cleanAddress.isNotEmpty) {
         lines.add('ADR;TYPE=WORK:;;${_escapeVCard(cleanAddress)};;;;');
       }
+    }
+
+    if (latitude != null &&
+        longitude != null &&
+        latitude!.isFinite &&
+        longitude!.isFinite) {
+      lines.add(
+        'GEO:${latitude!.toStringAsFixed(6)};${longitude!.toStringAsFixed(6)}',
+      );
     }
 
     final cleanInline = inlinePhotoBase64?.replaceAll(RegExp(r'\s+'), '') ?? '';
@@ -191,7 +204,16 @@ class ContactModel {
     if (phone != null && phone!.isNotEmpty) parts.add('📞 Phone: $phone');
     if (email != null && email!.isNotEmpty) parts.add('✉️ Email: $email');
     if (website != null && website!.isNotEmpty) parts.add('🌐 Web: $website');
-    if (address != null && address!.isNotEmpty) parts.add('📍 Address: $address');
+    if (address != null && address!.isNotEmpty) {
+      parts.add('📍 Address: $address');
+    } else if (latitude != null &&
+        longitude != null &&
+        latitude!.isFinite &&
+        longitude!.isFinite) {
+      parts.add(
+        '📍 Coordinates: ${latitude!.toStringAsFixed(4)}, ${longitude!.toStringAsFixed(4)}',
+      );
+    }
     return parts.join('\n');
   }
 
@@ -233,6 +255,8 @@ class ContactModel {
       'textColor': textColor,
       'bgImageColor': bgImageColor,
       'opacity': opacity,
+      if (latitude != null) 'latitude': latitude,
+      if (longitude != null) 'longitude': longitude,
     };
   }
 
@@ -255,6 +279,12 @@ class ContactModel {
       textColor: json['textColor']?.toString(),
       bgImageColor: json['bgImageColor']?.toString(),
       opacity: json['opacity'],
+      latitude: (json['latitude'] is num)
+          ? (json['latitude'] as num).toDouble()
+          : double.tryParse('${json['latitude'] ?? ''}'),
+      longitude: (json['longitude'] is num)
+          ? (json['longitude'] as num).toDouble()
+          : double.tryParse('${json['longitude'] ?? ''}'),
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:equatable/equatable.dart';
+import 'package:smartcard_flutter/core/services/location_helper.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/app_contact.dart';
 
 class ScannedContactModel extends Equatable {
@@ -59,6 +60,77 @@ class ScannedContactModel extends Equatable {
   final String? cardUrl;
   final String? matchedProfileImage;
   final List<Map<String, dynamic>>? matchedCards;
+  final BusinessLocationData? businessLocation;
+
+  /// Resolves business map location from explicit [businessLocation] or embedded [matchedCards].
+  BusinessLocationData? get resolvedBusinessLocation {
+    if (businessLocation != null) return businessLocation;
+    if (matchedCards != null) {
+      for (final card in matchedCards!) {
+        final parsed = BusinessLocationData.fromJson(card);
+        if (parsed != null) return parsed;
+      }
+    }
+    return null;
+  }
+
+  static bool isGenericCategoryLabel(String? raw) {
+    final trimmed = (raw ?? '').trim();
+    if (trimmed.length < 2) return true;
+    // Reject leading punctuation/digits/symbols (e.g. ',Nnznn', '---')
+    if (!RegExp(r'^[A-Za-z]').hasMatch(trimmed)) return true;
+    // Reject 4+ consecutive identical characters (gibberish keyboard mashing)
+    if (RegExp(r'(.)\1{3,}').hasMatch(trimmed.toLowerCase())) return true;
+
+    final clean = trimmed.toLowerCase();
+    const generic = <String>{
+      'null',
+      'undefined',
+      'none',
+      'na',
+      'n/a',
+      '-',
+      'nnznn',
+      'smartcard member',
+      'smart card member',
+      'smartcard user',
+      'smart card user',
+      'smartcard',
+      'smart card',
+      'business card',
+      'visiting card',
+      'digital card',
+      'member',
+      'user',
+      'contact',
+      'unknown',
+    };
+    if (generic.contains(clean)) return true;
+
+    // Require at least one vowel or valid short uppercase acronym (CEO, MD, IT, HR, CA)
+    final bool hasVowel = RegExp(r'[aeiouyAEIOUY]').hasMatch(trimmed);
+    if (!hasVowel) {
+      final bool isShortAcronym =
+          trimmed.length <= 5 && RegExp(r'^[A-Z]+$').hasMatch(trimmed);
+      if (!isShortAcronym) return true;
+    }
+    return false;
+  }
+
+  /// Concise business/directory category label for search & filtering.
+  String get categoryLabel {
+    for (final raw in [
+      primaryDesignation,
+      designation,
+      corporateDepartment,
+      corporateGroup,
+      company,
+    ]) {
+      final clean = raw?.trim() ?? '';
+      if (!isGenericCategoryLabel(clean)) return clean;
+    }
+    return '';
+  }
 
   /// Stable unique profile ID across Hive, Firebase, Scan, Contacts, Device sync
   String get profileId => id;
@@ -157,6 +229,7 @@ class ScannedContactModel extends Equatable {
     this.cardUrl,
     this.matchedProfileImage,
     this.matchedCards,
+    this.businessLocation,
   });
 
   ScannedContactModel copyWith({
@@ -170,6 +243,8 @@ class ScannedContactModel extends Equatable {
     bool clearCardUrl = false,
     bool clearMatchedUserId = false,
     bool clearMatchedCards = false,
+    bool clearDeviceContactId = false,
+    bool clearBusinessLocation = false,
     List<String>? additionalPhones,
     List<Map<String, dynamic>>? additionalCompanies,
     String? landline,
@@ -209,6 +284,7 @@ class ScannedContactModel extends Equatable {
     String? cardUrl,
     String? matchedProfileImage,
     List<Map<String, dynamic>>? matchedCards,
+    BusinessLocationData? businessLocation,
   }) {
     return ScannedContactModel(
       id: id ?? this.id,
@@ -232,7 +308,7 @@ class ScannedContactModel extends Equatable {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt ?? DateTime.now(),
       source: source ?? this.source,
-      deviceContactId: deviceContactId ?? this.deviceContactId,
+      deviceContactId: clearDeviceContactId ? null : (deviceContactId ?? this.deviceContactId),
       profileImage: profileImage ?? this.profileImage,
       companyLogo: companyLogo ?? this.companyLogo,
       district: district ?? this.district,
@@ -256,6 +332,7 @@ class ScannedContactModel extends Equatable {
       cardUrl: clearCardUrl ? null : (cardUrl ?? this.cardUrl),
       matchedProfileImage: matchedProfileImage ?? this.matchedProfileImage,
       matchedCards: clearMatchedCards ? null : (matchedCards ?? this.matchedCards),
+      businessLocation: clearBusinessLocation ? null : (businessLocation ?? this.businessLocation),
     );
   }
 
@@ -316,6 +393,7 @@ class ScannedContactModel extends Equatable {
       'cardUrl': cardUrl,
       'matchedProfileImage': matchedProfileImage,
       'matchedCards': matchedCards,
+      if (businessLocation != null) 'businessLocation': businessLocation!.toJson(),
     };
   }
 
@@ -383,6 +461,19 @@ class ScannedContactModel extends Equatable {
 
     final rawId = json['id'] ?? json['profileId'] ?? json['profile_id'];
 
+    final List<Map<String, dynamic>>? parsedMatchedCards =
+        (json['matchedCards'] as Iterable?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ??
+            (json['matched_cards'] as Iterable?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ??
+            (json['cards'] as Iterable?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+
+    BusinessLocationData? parsedLocation = BusinessLocationData.fromJson(json);
+    if (parsedLocation == null && parsedMatchedCards != null) {
+      for (final card in parsedMatchedCards) {
+        parsedLocation = BusinessLocationData.fromJson(card);
+        if (parsedLocation != null) break;
+      }
+    }
+
     return ScannedContactModel(
       additionalPhones: parsedAdditionalPhones,
       additionalCompanies: parsedAdditionalCompanies,
@@ -433,9 +524,8 @@ class ScannedContactModel extends Equatable {
       primaryDesignation: json['primaryDesignation']?.toString() ?? json['primary_designation']?.toString(),
       cardUrl: json['cardUrl']?.toString() ?? json['card_url']?.toString(),
       matchedProfileImage: json['matchedProfileImage']?.toString() ?? json['matched_profile_image']?.toString(),
-      matchedCards: (json['matchedCards'] as Iterable?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ??
-          (json['matched_cards'] as Iterable?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList() ??
-          (json['cards'] as Iterable?)?.map((e) => Map<String, dynamic>.from(e as Map)).toList(),
+      matchedCards: parsedMatchedCards,
+      businessLocation: parsedLocation,
       isCorporate: json['isCorporate'] == true || json['is_corporate'] == true || json['is_corporate'] == 1,
       corporateGroup: json['corporateGroup']?.toString() ?? json['corporate_group']?.toString(),
       corporateDepartment: json['corporateDepartment']?.toString() ?? json['corporate_department']?.toString(),
@@ -543,6 +633,7 @@ class ScannedContactModel extends Equatable {
         cardUrl,
         matchedProfileImage,
         matchedCards,
+        businessLocation,
         isCorporate,
         corporateGroup,
         corporateDepartment,

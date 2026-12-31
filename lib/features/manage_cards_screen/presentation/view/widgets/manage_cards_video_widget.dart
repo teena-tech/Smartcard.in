@@ -560,11 +560,11 @@ class _MyVideosSectionWidgetState extends State<MyVideosSectionWidget> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFCF0F0),
+                          color: Colors.white,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: AppColors.primaryRed.withValues(alpha: 0.3),
-                            width: 0.8,
+                            color: AppColors.primaryRed.withValues(alpha: 0.45),
+                            width: 1.0,
                           ),
                         ),
                         child: Row(
@@ -665,10 +665,14 @@ class _MyVideosSectionWidgetState extends State<MyVideosSectionWidget> {
                   ),
                   if (!widget.isOrganization) ...[
                     const SizedBox(height: 16),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryRed,
-                        foregroundColor: Colors.white,
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: AppColors.primaryRed,
+                        side: BorderSide(
+                          color: AppColors.primaryRed.withValues(alpha: 0.45),
+                          width: 1.0,
+                        ),
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                         shape: RoundedRectangleBorder(
@@ -676,10 +680,14 @@ class _MyVideosSectionWidgetState extends State<MyVideosSectionWidget> {
                         ),
                       ),
                       onPressed: () => AddEditVideoDialog.show(context, viewModel: widget.viewModel),
-                      icon: const Icon(Icons.add, size: 16),
+                      icon: const Icon(Icons.add, size: 16, color: AppColors.primaryRed),
                       label: Text(
                         'Add First Video',
-                        style: AppFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w600),
+                        style: AppFonts.poppins(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryRed,
+                        ),
                       ),
                     ),
                   ],

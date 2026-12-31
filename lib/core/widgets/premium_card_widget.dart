@@ -1,5 +1,8 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
+import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/core/widgets/smart_media_image.dart';
@@ -70,18 +73,22 @@ class _PulsingBadgeState extends State<PulsingBadge> with SingleTickerProviderSt
   }
 }
 
-class PremiumCardWidget extends StatelessWidget {
+class PremiumCardWidget extends ConsumerWidget {
   final CardModel card;
   final EdgeInsetsGeometry? margin;
+  final Widget? topLeftAction;
   final Widget? bottomActions;
   final VoidCallback? onTap;
+  final VoidCallback? onStatusTap;
 
   const PremiumCardWidget({
     super.key,
     required this.card,
     this.margin,
+    this.topLeftAction,
     this.bottomActions,
     this.onTap,
+    this.onStatusTap,
   });
 
   Color? _parseHexColor(String? hexString) {
@@ -101,7 +108,15 @@ class PremiumCardWidget extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final assignedProfessions =
+        ref.watch(cardProfessionsProvider).professionsForCard(card);
+    final String resolvedSubtitle = (card.designation ?? '').trim().isNotEmpty
+        ? card.designation!.trim()
+        : (assignedProfessions.isNotEmpty
+            ? assignedProfessions.first.name
+            : (card.professions.isNotEmpty ? card.professions.first : ''));
+
     String displayName = card.companyName.isNotEmpty ? card.companyName : card.name;
     if (displayName.length > 24) {
       displayName = '${displayName.substring(0, 24)}...';
@@ -211,7 +226,7 @@ class PremiumCardWidget extends StatelessWidget {
                         ? DecorationImage(
                             image: bgUrl.startsWith('assets/')
                                 ? AssetImage(bgUrl) as ImageProvider
-                                : NetworkImage(bgUrl),
+                                : CachedNetworkImageProvider(bgUrl),
                             fit: BoxFit.cover,
                             colorFilter: overlayColor != null
                                 ? ColorFilter.mode(
@@ -238,9 +253,10 @@ class PremiumCardWidget extends StatelessWidget {
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final cardHeight = constraints.maxHeight;
-                      final verticalPadding = cardHeight * 0.04;
-                      final bottomPadding = hasActions ? 52.0 : verticalPadding;
+                      const topPadding = 38.0;
+                      final bottomPadding = hasActions ? 52.0 : 14.0;
                       final logoSize = (cardHeight * 0.36).clamp(36.0, 72.0);
+                      final maxLogoWidth = (constraints.maxWidth - 16).clamp(82.0, double.infinity);
 
                       // ── Smart Card Logo / Image Resolution ──
                       // Profile image is strictly blocked from card carousel per user request
@@ -252,56 +268,61 @@ class PremiumCardWidget extends StatelessWidget {
                       }
 
                       return Padding(
-                        padding: EdgeInsets.fromLTRB(16, verticalPadding, 16, bottomPadding),
+                        padding: EdgeInsets.fromLTRB(8, topPadding, 8, bottomPadding),
                         child: Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              SmartCardAvatarImage(
-                                companyLogoUrl: companyLogoUrl,
-                                logoSize: logoSize,
-                                customTextColor: customTextColor,
-                                displayName: displayName,
-                                onTap: onTap,
-                              ),
-                              SizedBox(height: cardHeight * 0.02),
-
-                              // Display Name (Responsive FittedBox scaling)
-                              if (displayName.isNotEmpty)
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    displayName,
-                                    textAlign: TextAlign.center,
-                                    style: AppFonts.poppins(
-                                      fontSize: (cardHeight * 0.075).clamp(13.0, 22.0),
-                                      fontWeight: FontWeight.bold,
-                                      color: customTextColor,
-                                      letterSpacing: 0.3,
-                                    ),
-                                    maxLines: 1,
-                                  ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                SmartCardAvatarImage(
+                                  workProfileId: card.workProfileId,
+                                  companyLogoUrl: companyLogoUrl,
+                                  logoSize: logoSize,
+                                  maxLogoWidth: maxLogoWidth,
+                                  customTextColor: customTextColor,
+                                  displayName: displayName,
+                                  onTap: onTap,
                                 ),
+                                SizedBox(height: cardHeight * 0.02),
 
-                              if (card.designation?.isNotEmpty == true) ...[
-                                SizedBox(height: cardHeight * 0.008),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    card.designation!,
-                                    textAlign: TextAlign.center,
-                                    style: AppFonts.poppins(
-                                      fontSize: (cardHeight * 0.055).clamp(11.0, 16.0),
-                                      fontWeight: FontWeight.w600,
-                                      color: customTextColor.withValues(alpha: 0.85),
+                                // Display Name (Responsive FittedBox scaling)
+                                if (displayName.isNotEmpty)
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      displayName,
+                                      textAlign: TextAlign.center,
+                                      style: AppFonts.poppins(
+                                        fontSize: (cardHeight * 0.075).clamp(13.0, 22.0),
+                                        fontWeight: FontWeight.bold,
+                                        color: customTextColor,
+                                        letterSpacing: 0.3,
+                                      ),
+                                      maxLines: 1,
                                     ),
-                                    maxLines: 1,
                                   ),
-                                ),
+
+                                if (resolvedSubtitle.isNotEmpty) ...[
+                                  SizedBox(height: cardHeight * 0.008),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      resolvedSubtitle,
+                                      textAlign: TextAlign.center,
+                                      style: AppFonts.poppins(
+                                        fontSize: (cardHeight * 0.055).clamp(11.0, 16.0),
+                                        fontWeight: FontWeight.w600,
+                                        color: customTextColor.withValues(alpha: 0.85),
+                                      ),
+                                      maxLines: 1,
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       );
@@ -323,36 +344,55 @@ class PremiumCardWidget extends StatelessWidget {
               ),
             Positioned(
               top: 12,
+              left: 12,
               right: 12,
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  if (card.isPrimary)
-                    Container(
-                      margin: const EdgeInsets.only(right: 6),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.42),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.22), width: 0.9),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.star_rounded, size: 12, color: Color(0xFFFBBF24)),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Primary',
-                            style: AppFonts.poppins(
-                              color: const Color(0xFFFDE68A),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                            ),
+                  if (topLeftAction != null)
+                    Flexible(child: topLeftAction!)
+                  else
+                    const SizedBox.shrink(),
+                  const SizedBox(width: 8),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (card.isPrimary)
+                        Container(
+                          margin: const EdgeInsets.only(right: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.42),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.22), width: 0.9),
                           ),
-                        ],
-                      ),
-                    ),
-                  PulsingBadge(isActive: !card.isSuspended),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.star_rounded, size: 12, color: Color(0xFFFBBF24)),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Primary',
+                                style: AppFonts.poppins(
+                                  color: const Color(0xFFFDE68A),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (onStatusTap != null)
+                        GestureDetector(
+                          onTap: onStatusTap,
+                          behavior: HitTestBehavior.opaque,
+                          child: PulsingBadge(isActive: !card.isSuspended),
+                        )
+                      else
+                        PulsingBadge(isActive: !card.isSuspended),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -394,43 +434,58 @@ class PremiumCardWidget extends StatelessWidget {
   }
 }
 
-class SmartCardAvatarImage extends StatelessWidget {
+class SmartCardAvatarImage extends ConsumerWidget {
+  final int workProfileId;
   final String companyLogoUrl;
   final double logoSize;
+  final double? maxLogoWidth;
   final Color customTextColor;
   final String displayName;
   final VoidCallback? onTap;
 
   const SmartCardAvatarImage({
     super.key,
+    this.workProfileId = 0,
     required this.companyLogoUrl,
     required this.logoSize,
+    this.maxLogoWidth,
     required this.customTextColor,
     required this.displayName,
     this.onTap,
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final avatarSync = ref.watch(avatarSyncProvider);
+    final localLogoPath = avatarSync.localLogoPathsByCard[workProfileId];
+    final logoVersion = avatarSync.logoVersionsByCard[workProfileId] ??
+        avatarSync.profileImageVersion;
+    final hasLocalLogo = localLogoPath != null && localLogoPath.isNotEmpty;
+
     String? fullImageSrc;
     if (companyLogoUrl.isNotEmpty) {
       fullImageSrc = UploadUrlResolver.resolve(companyLogoUrl, type: 'logo');
     }
 
     Widget imageWidget;
-    if (fullImageSrc != null && fullImageSrc.isNotEmpty) {
+    if ((fullImageSrc != null && fullImageSrc.isNotEmpty) || hasLocalLogo) {
+      final effectiveMaxWidth = maxLogoWidth ??
+          (MediaQuery.of(context).size.width - 32).clamp(82.0, double.infinity);
       imageWidget = ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: logoSize,
-          maxWidth: MediaQuery.of(context).size.width * 0.70,
+          minWidth: 82,
+          maxWidth: effectiveMaxWidth,
+          minHeight: 82,
+          maxHeight: 82,
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(10),
           child: SmartMediaImage(
             imageUrl: companyLogoUrl,
+            localFilePath: localLogoPath,
             mediaType: 'logo',
-            imageVersion: UploadUrlResolver.cacheVersion,
-            height: logoSize,
+            imageVersion: logoVersion,
+            height: 82,
             fit: BoxFit.contain,
             errorBuilder: (_) => Icon(
               Icons.domain_rounded,

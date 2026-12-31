@@ -11,9 +11,12 @@ import 'package:flutter_widget_from_html/flutter_widget_from_html.dart'
     hide ImageSource;
 import 'package:smartcard_flutter/features/smart_card_list_screen/data/models/card_model.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
+import 'package:smartcard_flutter/core/services/location_helper.dart';
 import 'package:smartcard_flutter/core/utils/card_actions_helper.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
+import 'package:smartcard_flutter/features/profile_screen/presentation/view/google_map_location_screen.dart';
 import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view/widgets/manage_cards_header.dart';
+import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view/widgets/card_professions_section.dart';
 import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view/widgets/manage_cards_summary.dart';
 import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view/widgets/manage_cards_edit_sheet.dart';
 import 'package:smartcard_flutter/features/manage_cards_screen/presentation/view/widgets/manage_cards_video_widget.dart';
@@ -33,6 +36,7 @@ class ManageCardsScreen extends ConsumerStatefulWidget {
   ConsumerState<ManageCardsScreen> createState() => _ManageCardsScreenState();}
 
 class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
+
   @override
   void initState() {
     super.initState();
@@ -98,11 +102,12 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
     if (kIsWeb && source == ImageSource.camera) source = ImageSource.gallery;
     final picker = ImagePicker();
     try {
+      final bool isCompanyLogo = sectionId == 'section-company-logo';
       final picked = await picker.pickImage(
         source: source,
-        imageQuality: 75,
-        maxWidth: 1024,
-        maxHeight: 1024,
+        imageQuality: isCompanyLogo ? 90 : 75,
+        maxWidth: isCompanyLogo ? null : 1024,
+        maxHeight: isCompanyLogo ? null : 1024,
       );
       if (picked == null || !mounted) return;
 
@@ -310,6 +315,43 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
         );},
     ).then((_) {
       viewModel.closeSection(keepChanges: false);});}
+
+  Future<void> _openGoogleMapLocationPicker(
+    BuildContext context,
+    CardProfileDetails details,
+  ) async {
+    final viewModel = ref.read(cardViewModelProvider.notifier);
+    final currentCard = widget.initialCard ?? viewModel.currentCard;
+    if (currentCard?.isOrganization == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Organization card details are managed by your administrator and cannot be edited.',
+          ),
+          backgroundColor: Color(0xFF0284C7),
+        ),
+      );
+      return;
+    }
+
+    final initialAddr = details.companyAddress.isNotEmpty
+        ? details.companyAddress
+        : details.address;
+    final initialBiz = details.companyName.isNotEmpty
+        ? details.companyName
+        : '${details.firstName} ${details.lastName}'.trim();
+
+    await Navigator.of(context).push<BusinessLocationData>(
+      MaterialPageRoute(
+        builder: (_) => GoogleMapLocationScreen(
+          initialLocation: details.businessLocation,
+          initialBusinessName: initialBiz,
+          initialAddress: initialAddr,
+          onSaveLocation: (loc) => viewModel.updateBusinessLocation(loc),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -662,8 +704,8 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                                                       ? details.firstName.substring(0, 1).toUpperCase()
                                                       : 'K');
                                               final Widget placeholder = Container(
-                                                width: 76,
-                                                height: 76,
+                                                width: 82,
+                                                height: 82,
                                                 decoration: BoxDecoration(
                                                   color: Colors.transparent,
                                                   borderRadius: BorderRadius.circular(14),
@@ -696,22 +738,21 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                                                 ),
                                                 child: (logoUrl.isNotEmpty || hasLocalLogo)
                                                     ? ConstrainedBox(
-                                                        constraints: const BoxConstraints(
-                                                          minWidth: 72,
-                                                          minHeight: 56,
-                                                          maxWidth: 210,
-                                                          maxHeight: 112,
+                                                        constraints: BoxConstraints(
+                                                          minWidth: 82,
+                                                          maxWidth: (MediaQuery.of(context).size.width - (isOrganization ? 32 : 42))
+                                                              .clamp(82.0, double.infinity),
+                                                          minHeight: 82,
+                                                          maxHeight: 82,
                                                         ),
-                                                        child: Container(
-                                                          color: Colors.transparent,
-                                                          child: SmartMediaImage(
-                                                            imageUrl: details.companyLogoName,
-                                                            localFilePath: localLogoPath,
-                                                            mediaType: 'logo',
-                                                            imageVersion: logoVersion,
-                                                            fit: BoxFit.contain,
-                                                            errorBuilder: (_) => placeholder,
-                                                          ),
+                                                        child: SmartMediaImage(
+                                                          imageUrl: details.companyLogoName,
+                                                          localFilePath: localLogoPath,
+                                                          mediaType: 'logo',
+                                                          imageVersion: logoVersion,
+                                                          height: 82,
+                                                          fit: BoxFit.contain,
+                                                          errorBuilder: (_) => placeholder,
                                                         ),
                                                       )
                                                     : placeholder,
@@ -870,6 +911,57 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                                         ],
                                       ),
                                     );}(),
+
+                                  const SizedBox(height: 12),
+
+                                  // Map Location Card
+                                  buildSummaryCard(
+                                    title: 'Map Location',
+                                    hasContent: true,
+                                    customButtonText: 'Edit',
+                                    onEdit: () => _openGoogleMapLocationPicker(
+                                      context,
+                                      details,
+                                    ),
+                                    onClear: (!isOrganization &&
+                                            details.businessLocation != null)
+                                        ? () => ref
+                                            .read(cardViewModelProvider.notifier)
+                                            .clearBusinessLocation()
+                                        : null,
+                                    colors: colors,
+                                    isEditable: !isOrganization,
+                                    child: InkWell(
+                                      onTap: isOrganization
+                                          ? null
+                                          : () => _openGoogleMapLocationPicker(
+                                                context,
+                                                details,
+                                              ),
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: buildFieldRow(
+                                        icon: Icons.near_me_outlined,
+                                        label: 'Pinned Map Location',
+                                        value: details.businessLocation?.summaryDisplay ??
+                                            'Tap to pin location on Map',
+                                        iconColor: const Color(0xFFD32F2F),
+                                        iconBg: const Color(0xFFFCF0F0),
+                                      ),
+                                    ),
+                                  ),
+
+                                  if (!isOrganization &&
+                                      currentCard != null &&
+                                      ref
+                                          .watch(cardSearchSettingsProvider)
+                                          .isCardEnabled(currentCard)) ...[
+                                    const SizedBox(height: 12),
+                                    CardProfessionsSection(
+                                      activeCard: currentCard,
+                                      colors: colors,
+                                      isOrganization: isOrganization,
+                                    ),
+                                  ],
 
                                   const SizedBox(height: 12),
 
@@ -1099,10 +1191,10 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                                     const SizedBox(height: 40),
                                     Row(
                                       children: [
-                                        Expanded(
+                                          Expanded(
                                           child: SizedBox(
                                             height: 48,
-                                            child: ElevatedButton.icon(
+                                            child: OutlinedButton.icon(
                                               onPressed: viewModel.isSaving
                                                   ? null
                                                   : () =>
@@ -1114,27 +1206,37 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                                                         ? matchedCardIndex
                                                         : null,
                                                   ),
-                                              style: ElevatedButton.styleFrom(
-                                                backgroundColor: isCardSuspended
+                                              style: OutlinedButton.styleFrom(
+                                                backgroundColor: Colors.white,
+                                                foregroundColor: isCardSuspended
                                                     ? const Color(0xFF16A34A)
                                                     : AppColors.primaryRed,
-                                                foregroundColor: Colors.white,
+                                                side: BorderSide(
+                                                  color: isCardSuspended
+                                                      ? const Color(0xFF16A34A)
+                                                      : AppColors.primaryRed,
+                                                  width: 1.2,
+                                                ),
                                                 elevation: 0,
                                                 shape: RoundedRectangleBorder(
-                                                  borderRadius: BorderRadius.circular(14),
+                                                  borderRadius: BorderRadius.circular(8),
                                                 ),
                                               ),
                                               icon: Icon(
                                                 isCardSuspended
                                                     ? Icons.play_circle_outline_rounded
                                                     : Icons.pause_circle_outline_rounded,
-                                                color: Colors.white,
+                                                color: isCardSuspended
+                                                    ? const Color(0xFF16A34A)
+                                                    : AppColors.primaryRed,
                                                 size: 18,
                                               ),
                                               label: Text(
                                                 isCardSuspended ? 'Unsuspend' : 'Suspend',
                                                 style: AppFonts.poppins(
-                                                  color: Colors.white,
+                                                  color: isCardSuspended
+                                                      ? const Color(0xFF16A34A)
+                                                      : AppColors.primaryRed,
                                                   fontSize: 14,
                                                   fontWeight: FontWeight.w600,
                                                 ),
@@ -1163,7 +1265,7 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                                                 foregroundColor: Colors.white,
                                                 elevation: 0,
                                                 shape: RoundedRectangleBorder(
-                                                  borderRadius: BorderRadius.circular(14),
+                                                  borderRadius: BorderRadius.circular(8),
                                                 ),
                                               ),
                                               icon: const Icon(
@@ -1184,6 +1286,61 @@ class _ManageCardsScreenState extends ConsumerState<ManageCardsScreen> {
                                         ),
                                       ],
                                     ),
+                                    if (!currentCard.isPrimary) ...[
+                                      const SizedBox(height: 14),
+                                      Center(
+                                        child: InkWell(
+                                          borderRadius: BorderRadius.circular(8),
+                                          onTap: () async {
+                                            final targetIdx = matchedCardIndex >= 0
+                                                ? matchedCardIndex
+                                                : viewModel.currentIndex;
+                                            final ok = await viewModel.setPrimaryCard(targetIdx);
+                                            if (!context.mounted) return;
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  ok
+                                                      ? 'Smart Card set as Primary!'
+                                                      : (viewModel.errorMessage ?? 'Failed to set primary card'),
+                                                  style: AppFonts.poppins(color: Colors.white),
+                                                ),
+                                                backgroundColor: ok
+                                                    ? const Color(0xFF16A34A)
+                                                    : AppColors.primaryRed,
+                                              ),
+                                            );
+                                          },
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 6,
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const Icon(
+                                                  Icons.star_outline_rounded,
+                                                  color: AppColors.primaryRed,
+                                                  size: 18,
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  'Make Smart Card Primary',
+                                                  style: AppFonts.poppins(
+                                                    color: AppColors.primaryRed,
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    decoration: TextDecoration.underline,
+                                                    decorationColor: AppColors.primaryRed,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ],
                                 ],
                               ),

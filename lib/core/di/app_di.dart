@@ -32,6 +32,9 @@ export '../../features/profile_screen/presentation/viewmodel/profile_viewmodel.d
 export '../../features/smart_card_list_screen/presentation/viewmodel/card_viewmodel.dart';
 export '../../features/contacts_screen/presentation/viewmodel/contact_viewmodel.dart';
 export '../../features/contacts_screen/presentation/viewmodel/contact_notifier.dart';
+export '../../features/contacts_screen/presentation/viewmodel/nearby_directory_viewmodel.dart';
+export '../../features/settings_screen/presentation/viewmodel/card_professions_viewmodel.dart';
+export '../../features/settings_screen/presentation/viewmodel/card_search_settings_viewmodel.dart';
 export '../../features/groups_screen/presentation/viewmodel/group_notifier.dart';
 export '../../features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';
 export '../../features/home_screen/presentation/viewmodel/recent_activity_viewmodel.dart';

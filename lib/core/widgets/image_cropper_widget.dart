@@ -14,6 +14,8 @@ class ImageCropperHelper {
     bool lockAspectRatio = true,
     bool useWebSettings = false,
     CropStyle cropStyle = CropStyle.rectangle,
+    bool hideBottomControls = true,
+    bool aspectRatioPickerButtonHidden = true,
   }) {
     final uiSettings = <PlatformUiSettings>[
       AndroidUiSettings(
@@ -22,7 +24,7 @@ class ImageCropperHelper {
         toolbarWidgetColor: Colors.white,
         initAspectRatio: aspectRatioPreset,
         lockAspectRatio: lockAspectRatio,
-        hideBottomControls: true, 
+        hideBottomControls: hideBottomControls,
         cropStyle: cropStyle,
         cropFrameColor: AppColors.primaryRed,
         cropGridColor: AppColors.primaryRed.withValues(alpha: 0.5),
@@ -32,7 +34,7 @@ class ImageCropperHelper {
         title: title,
         aspectRatioLockEnabled: lockAspectRatio,
         resetButtonHidden: false,
-        aspectRatioPickerButtonHidden: true, // Hides ratio picker on iOS
+        aspectRatioPickerButtonHidden: aspectRatioPickerButtonHidden,
       ),
     ];
 
@@ -85,14 +87,14 @@ class ImageCropperHelper {
       uiSettings: _buildUiSettings(
         context: context,
         title: 'Crop Company Logo',
-        aspectRatioPreset: CropAspectRatioPreset.ratio16x9, // Minimized default height for logo
-        lockAspectRatio: false, // Set to false to allow manual frame adjustment
+        aspectRatioPreset: CropAspectRatioPreset.original,
+        lockAspectRatio: false,
         cropStyle: CropStyle.rectangle,
+        hideBottomControls: false,
+        aspectRatioPickerButtonHidden: false,
       ),
       compressFormat: ImageCompressFormat.png,
       compressQuality: 95,
-      maxWidth: 1080,
-      maxHeight: 1080,
     );
   }
 

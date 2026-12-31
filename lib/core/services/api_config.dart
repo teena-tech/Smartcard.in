@@ -8,6 +8,7 @@ class ApiConfig {
   static const String _envUseLocalBackend = String.fromEnvironment('USE_LOCAL_BACKEND');
   static const String _envUsePhysicalDevice = String.fromEnvironment('USE_PHYSICAL_DEVICE_FOR_LOCAL');
   static const String _envLocalPhysicalIp = String.fromEnvironment('LOCAL_PHYSICAL_IP');
+  static const String _envGoogleMapsApiKey = String.fromEnvironment('GOOGLE_MAPS_API_KEY');
 
   static String _readConfig(String compiledValue, String dotenvKey, String fallback) {
     if (compiledValue.trim().isNotEmpty) {
@@ -25,7 +26,7 @@ class ApiConfig {
   }
 
   static String get _liveApiBaseUrl =>
-      _readConfig(_envApiUrl, 'API_URL', 'https://thesmartcards.com');
+      _readConfig(_envApiUrl, 'API_URL', 'https://thesmartcards.in');
 
   /// Base web origin for public smart card URLs.
   static String get publicWebBaseUrl {
@@ -164,6 +165,10 @@ class ApiConfig {
   static const String qrPreview = '/api/v1/users/me/contacts/preview';
   static const String matchPhones = '/api/v1/users/me/contacts/match-phones';
   static String qrDelete(int contactId) => '/api/v1/users/me/contacts/$contactId';
+  static const String contactGroups = '/api/v1/users/me/contact-groups';
+  static const String contactGroupsSync = '/api/v1/users/me/contact-groups/sync';
+  static String deleteContactGroup(String groupId) =>
+      '/api/v1/users/me/contact-groups/${Uri.encodeComponent(groupId)}';
 
   // Subscription
   static String subscriptionDetails(String userId) =>
@@ -191,10 +196,28 @@ class ApiConfig {
   // Telemetry Error Reporting
   static const String telemetryAppError = '/api/telemetry/app-error';
 
+  // Directory Categories & Search Settings
+  static const String categories = '/api/v1/categories';
+  static const String directorySearch = '/api/v1/categories/directory/search';
+  static const String directoryLogSearch = '/api/v1/categories/directory/logs/search';
+  static const String directoryLogAction = '/api/v1/categories/directory/logs/action';
+  static const String suggestCategory = '/api/v1/categories/suggest';
+  static String userCardSearchSettings(String userId) =>
+      '/api/v1/users/$userId/cards/search-settings';
+  static String updateCardSearchSettings(String userId, int cardId) =>
+      '/api/v1/users/$userId/cards/$cardId/search-settings';
+
+  // Professions Catalog & Multi-Select Card Professions (2-3 per card)
+  static const String professions = '/api/v1/professions';
+  static String userProfessions(String userId) =>
+      '/api/v1/users/$userId/professions';
+  static String cardProfessions(String userId, int cardId) =>
+      '/api/v1/users/$userId/cards/$cardId/professions';
+
   // -------------------------------------------------------------------------
   // Local backend server URLs
   static String get _localIosAndWebUrl =>
-      _readConfig(_envApiUrl, 'API_URL', 'http://localhost:5000');
+      _readConfig(_envApiUrl, 'API_URL', 'http://localhost:5001');
 
   static String get _localAndroidEmulatorUrl {
     final envUrl = _readConfig(_envApiUrl, 'API_URL', '');
@@ -203,7 +226,7 @@ class ApiConfig {
           .replaceAll('localhost', '10.0.2.2')
           .replaceAll('127.0.0.1', '10.0.2.2');
     }
-    return 'http://10.0.2.2:5000';
+    return 'http://10.0.2.2:5001';
   }
 
   static bool get usePhysicalDeviceForLocal =>
@@ -231,7 +254,7 @@ class ApiConfig {
     // For Mobile Devices
     try {
       if (usePhysicalDeviceForLocal) {
-        return 'http://$_localPhysicalIp:5000';
+        return 'http://$_localPhysicalIp:5001';
       }
 
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
@@ -264,4 +287,16 @@ class ApiConfig {
         'CARD_API_KEY',
         'scard_api_36ff99e7c6dff83ba97617654a28610096e951e1bea9e833f60f383f40f71897',
       );
+
+  // Android package name & Google Maps / Places API (New) configuration
+  static const String androidPackageName = 'com.antz_media_solutions.SmartCards';
+  static const String placesNearbyUrl = 'https://places.googleapis.com/v1/places:searchNearby';
+  static const String placesTextSearchUrl = 'https://places.googleapis.com/v1/places:searchText';
+
+  static String get googleMapsApiKey => _readConfig(
+        _envGoogleMapsApiKey,
+        'GOOGLE_MAPS_API_KEY',
+        '',
+      );
 }
+

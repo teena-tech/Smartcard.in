@@ -7,6 +7,11 @@ allprojects {
     }
     configurations.all {
         resolutionStrategy {
+            dependencySubstitution {
+                substitute(module("com.google.mlkit:text-recognition"))
+                    .using(module("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1"))
+                    .because("Use unbundled Play Services ML Kit OCR to reduce APK size below 30 MB")
+            }
             eachDependency {
                 if (requested.group == "io.flutter" && requested.name.startsWith("flutter_embedding")) {
                     useVersion("1.0.0-9161402dc0e134b3fb5adee5046b6e84b1a5e1c1")
