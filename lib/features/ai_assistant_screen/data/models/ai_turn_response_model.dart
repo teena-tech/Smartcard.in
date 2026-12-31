@@ -38,11 +38,15 @@ class AiSmartCardAction {
 class AiConflictInfo {
   final bool hasConflict;
   final String? conflictingTitle;
+  final String? conflictingStartIso;
+  final String? conflictingEndIso;
   final List<String> suggestedSlots;
 
   const AiConflictInfo({
     this.hasConflict = false,
     this.conflictingTitle,
+    this.conflictingStartIso,
+    this.conflictingEndIso,
     this.suggestedSlots = const [],
   });
 
@@ -51,6 +55,8 @@ class AiConflictInfo {
     return AiConflictInfo(
       hasConflict: json['has_conflict'] == true,
       conflictingTitle: json['conflicting_title']?.toString(),
+      conflictingStartIso: json['conflicting_start_iso']?.toString(),
+      conflictingEndIso: json['conflicting_end_iso']?.toString(),
       suggestedSlots: slots is List ? slots.map((e) => e.toString()).toList() : const [],
     );
   }

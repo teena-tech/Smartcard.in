@@ -532,8 +532,7 @@ class ContactNotifier extends Notifier<ContactListState> {
           continue;
         }
 
-        final cleanPhone = c.primaryPhone.replaceAll(RegExp(r'\D'), '');
-        final p10 = cleanPhone.length >= 10 ? cleanPhone.substring(cleanPhone.length - 10) : cleanPhone;
+        final p10 = PhoneNormalizer.last10(c.primaryPhone);
         final comp = (c.company ?? '').trim().toLowerCase();
         final name = c.displayName.trim().toLowerCase();
 
@@ -557,8 +556,7 @@ class ContactNotifier extends Notifier<ContactListState> {
         final localContacts = await SqliteDatabase.getAllContactsAsync();
         for (final sc in localContacts) {
           if (sc.id.isNotEmpty && seenIds.contains(sc.id)) continue;
-          final cleanPhone = sc.phone.replaceAll(RegExp(r'\D'), '');
-          final p10 = cleanPhone.length >= 10 ? cleanPhone.substring(cleanPhone.length - 10) : cleanPhone;
+          final p10 = PhoneNormalizer.last10(sc.phone);
           final comp = sc.company.trim().toLowerCase();
           final name = sc.name.trim().toLowerCase();
           final phoneAndCompKey = p10.length >= 7 ? '$p10|$comp|$name' : '';
@@ -877,28 +875,31 @@ class ContactNotifier extends Notifier<ContactListState> {
   /// Find existing phone contact by phone number, email address, or display name (O(1) indexed lookup)
   /// If [company] is specified, prioritizes matching contacts that belong to that specific company.
   AppContact? findContactByPhoneOrEmail(String phone, String email, {String? name, String? company}) {
-    final cleanPhone = phone.replaceAll(RegExp(r'[^\d]'), '');
-    final p10Phone = cleanPhone.length >= 10 ? cleanPhone.substring(cleanPhone.length - 10) : cleanPhone;
+    final cleanPhone = PhoneNormalizer.digitsOnly(phone);
+    final p10Phone = PhoneNormalizer.last10(phone);
     final p7Phone = cleanPhone.length >= 7 ? cleanPhone.substring(cleanPhone.length - 7) : cleanPhone;
     final cleanEmail = email.trim().toLowerCase();
     final cleanComp = (company ?? '').trim();
+    final lowerComp = cleanComp.toLowerCase();
 
-    // 1. If company is specified, find the specific company profile among matching phone/email contacts
+    // 1. If company is specified, check fast O(1) indexed candidate first before fallback scan
     if (cleanComp.isNotEmpty) {
+      final indexedHit = (p10Phone.length >= 7 ? _phoneLookupIndex[p10Phone] : null) ??
+          (cleanEmail.isNotEmpty ? _emailLookupIndex[cleanEmail] : null);
+      if (indexedHit != null &&
+          ((indexedHit.company != null && CompanyNormalizer.isSimilar(indexedHit.company!, cleanComp)) ||
+              indexedHit.displayName.toLowerCase().contains(lowerComp))) {
+        return indexedHit;
+      }
       for (final c in _contacts) {
-        bool phoneMatch = false;
-        for (final p in c.phones) {
-          if (PhoneNormalizer.isSame(p.number, phone)) {
-            phoneMatch = true;
-            break;
-          }
-        }
+        final phoneMatch = p10Phone.length >= 7 &&
+            c.phones.any((p) => PhoneNormalizer.last10(p.number) == p10Phone);
         final emailMatch = cleanEmail.isNotEmpty && c.emails.any((e) => e.address.trim().toLowerCase() == cleanEmail);
         if (phoneMatch || emailMatch) {
           if (c.company != null && CompanyNormalizer.isSimilar(c.company!, cleanComp)) {
             return c;
           }
-          if (c.displayName.toLowerCase().contains(cleanComp.toLowerCase())) {
+          if (c.displayName.toLowerCase().contains(lowerComp)) {
             return c;
           }
         }

@@ -15,6 +15,7 @@ import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_c
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
 import 'package:smartcard_flutter/core/widgets/circular_profile_avatar.dart';
 import 'package:smartcard_flutter/features/contact_form_screen/presentation/view/contact_form_screen.dart';
+import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/ai_assistant_sheet.dart';
 
 class ContactPreviewScreen extends ConsumerStatefulWidget {
   final ScannedContactModel contact;
@@ -185,32 +186,101 @@ class _ContactPreviewScreenState extends ConsumerState<ContactPreviewScreen> {
       }
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.primaryRed,
-          content: Row(
-            children: [
-              const Icon(
-                Icons.check_circle_outline,
-                color: Colors.white,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Contact saved successfully!',
-                  style: AppFonts.poppins(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
+      final contactName = updatedContact.name.trim().isNotEmpty
+          ? updatedContact.name.trim()
+          : (updatedContact.company.trim().isNotEmpty ? updatedContact.company.trim() : 'this contact');
+      final linkedContactId = int.tryParse(updatedContact.id.replaceAll(RegExp(r'\D'), ''));
+      final rawCardId = (updatedContact.matchedCards != null && updatedContact.matchedCards!.isNotEmpty)
+          ? (updatedContact.matchedCards!.first['workProfileId'] ??
+              updatedContact.matchedCards!.first['cardId'])
+          : null;
+      final linkedCardId = int.tryParse((rawCardId ?? '').toString());
+
+      final openAiFollowUp = await showModalBottomSheet<bool>(
+        context: context,
+        backgroundColor: Colors.transparent,
+        builder: (sheetCtx) => Container(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(4),
                   ),
                 ),
-              ),
-            ],
+                const Icon(Icons.check_circle_rounded, color: Color(0xFF1B5E20), size: 40),
+                const SizedBox(height: 8),
+                Text(
+                  'Contact Saved!',
+                  style: AppFonts.poppins(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.black87),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '$contactName has been added to your SmartCard contacts.',
+                  textAlign: TextAlign.center,
+                  style: AppFonts.poppins(fontSize: 12.5, color: Colors.grey.shade700),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryRed,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    icon: const Icon(Icons.auto_awesome, size: 18),
+                    label: Text(
+                      'Schedule follow-up with AI',
+                      style: AppFonts.poppins(fontSize: 13.5, fontWeight: FontWeight.w600),
+                    ),
+                    onPressed: () => Navigator.of(sheetCtx).pop(true),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => Navigator.of(sheetCtx).pop(false),
+                  child: Text(
+                    'Done',
+                    style: AppFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey.shade700),
+                  ),
+                ),
+              ],
+            ),
           ),
-          duration: const Duration(seconds: 2),
         ),
       );
 
+      if (!mounted) return;
+      if (openAiFollowUp == true) {
+        await AiAssistantSheet.show(
+          context,
+          initialPrompt: 'Schedule a follow-up with $contactName',
+          initialDraft: {
+            'title': 'Follow up with $contactName',
+            'type': 'FLEXIBLE_TODO',
+            'task_subtype': 'REMINDER',
+            'category': 'FOLLOW_UP',
+            'participants': [contactName],
+            if (linkedContactId != null && linkedContactId > 0) 'linked_contact_id': linkedContactId,
+            if (linkedCardId != null && linkedCardId > 0) 'linked_card_id': linkedCardId,
+          },
+        );
+      }
+
+      if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (e) {
       debugPrint('Error saving preview contact: $e');

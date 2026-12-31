@@ -6,6 +6,7 @@ import 'package:smartcard_flutter/features/ai_assistant_screen/data/datasources/
 import 'package:smartcard_flutter/features/ai_assistant_screen/data/models/ai_language_model.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/data/models/ai_task_model.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/data/models/ai_turn_response_model.dart';
+import 'package:smartcard_flutter/features/ai_assistant_screen/services/calendar_conflict_service.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/services/reminder_notification_service.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/services/voice_io_service.dart';
 
@@ -33,7 +34,7 @@ class AiAssistantState {
       'Schedule a client meeting tomorrow',
       'Remind me to follow up',
       'What is on my schedule today?',
-      'Share my card',
+      'How many card views did I get this week?',
     ],
     this.pendingDraft,
     this.conversationId,
@@ -85,6 +86,7 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
   final AiTaskLocalDb _localDb = AiTaskLocalDb();
   final VoiceIoService _voice = VoiceIoService();
   final ReminderNotificationService _reminders = ReminderNotificationService();
+  final CalendarConflictService _calendar = CalendarConflictService();
 
   bool _bootstrapped = false;
 
@@ -123,6 +125,11 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
             ? [AiChatMessage(isUser: false, text: activeLang.greeting, timestamp: DateTime.now())]
             : state.messages,
       );
+      await _reminders.scheduleDailyBriefing(
+        enabled: prefs.dailyBriefingEnabled,
+        timeHHmmss: prefs.dailyBriefingTime,
+        languageCode: prefs.preferredLanguage,
+      );
     } catch (e) {
       debugPrint('AiAssistant bootstrap partial fallback: $e');
       if (state.messages.isEmpty) {
@@ -134,6 +141,27 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
     }
 
     await loadTasks();
+  }
+
+  /// Seeds a pre-filled follow-up draft (e.g., right after scanning a QR or visiting card)
+  /// or immediately triggers the daily voice briefing when launched from notification tap.
+  Future<void> startWithContext({
+    String? initialPrompt,
+    Map<String, dynamic>? initialDraft,
+    bool autoPlayBriefing = false,
+  }) async {
+    await bootstrap();
+    if (initialDraft != null && initialDraft.isNotEmpty) {
+      state = state.copyWith(pendingDraft: Map<String, dynamic>.from(initialDraft));
+    }
+    if (autoPlayBriefing) {
+      await playDailyBriefing();
+      return;
+    }
+    final prompt = (initialPrompt ?? '').trim();
+    if (prompt.isNotEmpty) {
+      await sendMessage(prompt, inputMode: 'text');
+    }
   }
 
   Future<void> _flushOfflineSyncQueue() async {
@@ -149,7 +177,6 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
         }
         await _localDb.removeSyncOp(op.id);
       } catch (_) {
-        // Keep queued for next online sync
         break;
       }
     }
@@ -220,7 +247,40 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
     state = state.copyWith(isListening: false, liveTranscript: '', soundLevel: 0.0);
   }
 
-  Future<void> sendMessage(String rawText, {String inputMode = 'text'}) async {
+  Future<void> previewVoice({
+    String? text,
+    String? languageCode,
+    double? speechRate,
+  }) async {
+    final langCode = languageCode ?? state.preferences.preferredLanguage;
+    final sample = (text ?? '').trim().isNotEmpty
+        ? text!.trim()
+        : AiLanguageOption.byCode(langCode).greeting;
+    await _voice.speak(
+      text: sample,
+      languageCode: langCode,
+      speechRate: speechRate ?? state.preferences.speechRate,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> _collectCalendarBusySlots() async {
+    try {
+      final hasPerm = await _calendar.hasCalendarPermission();
+      if (!hasPerm && !state.preferences.calendarSyncEnabled) return const [];
+      return await _calendar
+          .fetchBusySlots(requestIfNeeded: false)
+          .timeout(const Duration(seconds: 2), onTimeout: () => const []);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> sendMessage(
+    String rawText, {
+    String inputMode = 'text',
+    Map<String, dynamic>? draftOverride,
+    bool speakReplyOverride = false,
+  }) async {
     final text = rawText.trim();
     if (text.isEmpty || state.isSending) return;
 
@@ -232,12 +292,14 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
     state = state.copyWith(messages: updatedMessages, isSending: true, clearError: true);
 
     try {
+      final busySlots = await _collectCalendarBusySlots();
       final response = await _api.sendTurn(
         text: text,
         inputMode: inputMode,
         languageCode: state.preferences.preferredLanguage,
         conversationId: state.conversationId,
-        pendingDraft: state.pendingDraft,
+        pendingDraft: draftOverride ?? state.pendingDraft,
+        calendarBusySlots: busySlots,
       );
 
       final assistantMsg = AiChatMessage(
@@ -259,6 +321,9 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
       if (response.savedTask != null) {
         await _reminders.scheduleTaskReminder(response.savedTask!);
         await _localDb.replaceAllTasks(nextTasks);
+        if (state.preferences.calendarSyncEnabled && response.savedTask!.type == 'FIXED_EVENT') {
+          await _calendar.syncEventToDeviceCalendar(response.savedTask!);
+        }
       }
 
       state = state.copyWith(
@@ -271,13 +336,20 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
         isSending: false,
       );
 
-      if (inputMode == 'voice' && assistantMsg.text.isNotEmpty) {
+      final shouldSpeak =
+          inputMode == 'voice' ||
+          speakReplyOverride ||
+          response.smartCardAction?.type == 'VIEW_CARD_STATS';
+
+      if (shouldSpeak && assistantMsg.text.isNotEmpty) {
         await _voice.speak(
           text: assistantMsg.text,
           languageCode: state.preferences.preferredLanguage,
           speechRate: state.preferences.speechRate,
           onCompleted: () {
-            if (state.preferences.autoListen && response.action == 'ASK_FOLLOW_UP') {
+            if (inputMode == 'voice' &&
+                state.preferences.autoListen &&
+                (response.action == 'ASK_FOLLOW_UP' || response.action == 'RESOLVE_CONFLICT')) {
               toggleVoiceListening();
             }
           },
@@ -294,6 +366,54 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
         ],
       );
     }
+  }
+
+  /// Resolves a calendar conflict by picking one of the suggested free ISO slots.
+  Future<void> resolveConflictWithSlot(String slotIso) async {
+    final draft = Map<String, dynamic>.from(state.pendingDraft ?? const {});
+    draft['start_datetime'] = slotIso;
+    draft['conflict_overridden'] = false;
+    final dt = DateTime.tryParse(slotIso)?.toLocal();
+    final label = dt != null
+        ? '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}'
+        : slotIso;
+    await sendMessage(
+      'Move it to $label ($slotIso) and save.',
+      inputMode: 'text',
+      draftOverride: draft,
+    );
+  }
+
+  /// Overrides a detected calendar conflict and commits the appointment anyway.
+  Future<void> overrideConflictAndSave() async {
+    final draft = Map<String, dynamic>.from(state.pendingDraft ?? const {});
+    draft['conflict_overridden'] = true;
+    draft['conflict_reason'] = 'User confirmed conflict override';
+    await sendMessage(
+      'Override the calendar conflict and book this slot anyway.',
+      inputMode: 'text',
+      draftOverride: draft,
+    );
+  }
+
+  /// Cancels the pending draft/conflict without saving.
+  void cancelPendingDraft() {
+    state = state.copyWith(
+      clearPendingDraft: true,
+      quickReplies: const [
+        'Schedule a client meeting tomorrow',
+        'Remind me to follow up',
+        'What is on my schedule today?',
+      ],
+      messages: [
+        ...state.messages,
+        AiChatMessage(
+          isUser: false,
+          text: 'Cancelled. Let me know whenever you want to schedule something else.',
+          timestamp: DateTime.now(),
+        ),
+      ],
+    );
   }
 
   Future<void> playDailyBriefing() async {
@@ -326,7 +446,6 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
   Future<void> toggleTaskCompleted(AiTaskModel task) async {
     if (task.id == null) return;
     final nextStatus = task.status == 'COMPLETED' ? 'PENDING' : 'COMPLETED';
-    // Optimistic local update first so offline toggles feel instant
     final optimistic = task.copyWith(status: nextStatus);
     final optimisticList = state.tasks.map((t) => t.id == task.id ? optimistic : t).toList();
     state = state.copyWith(tasks: optimisticList);
@@ -364,16 +483,28 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
   }
 
   Future<void> updateLanguage(String languageCode) async {
-    final nextPrefs = state.preferences.copyWith(preferredLanguage: languageCode);
-    state = state.copyWith(preferences: nextPrefs);
-    try {
-      final saved = await _api.savePreferences(nextPrefs);
-      state = state.copyWith(preferences: saved);
-    } catch (_) {}
+    await updatePreferences(state.preferences.copyWith(preferredLanguage: languageCode));
+  }
+
+  Future<bool> toggleCalendarSync(bool enabled) async {
+    if (enabled) {
+      final granted = await _calendar.requestCalendarPermission();
+      if (!granted) {
+        await updatePreferences(state.preferences.copyWith(calendarSyncEnabled: false));
+        return false;
+      }
+    }
+    await updatePreferences(state.preferences.copyWith(calendarSyncEnabled: enabled));
+    return true;
   }
 
   Future<void> updatePreferences(AiUserPreferencesModel nextPrefs) async {
     state = state.copyWith(preferences: nextPrefs);
+    await _reminders.scheduleDailyBriefing(
+      enabled: nextPrefs.dailyBriefingEnabled,
+      timeHHmmss: nextPrefs.dailyBriefingTime,
+      languageCode: nextPrefs.preferredLanguage,
+    );
     try {
       final saved = await _api.savePreferences(nextPrefs);
       state = state.copyWith(preferences: saved);

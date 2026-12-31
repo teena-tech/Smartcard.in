@@ -1,5 +1,7 @@
 import 'package:smartcard_flutter/core/services/api_config.dart';
+import 'package:smartcard_flutter/core/services/location_helper.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/ai_assistant_sheet.dart';
+import 'package:smartcard_flutter/features/ai_assistant_screen/services/reminder_notification_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'dart:async';
@@ -51,6 +53,49 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObserver {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  StreamSubscription<String>? _aiNotificationTapSub;
+
+  Future<void> _openAiAssistantSheet({bool autoPlayBriefing = false}) async {
+    if (!mounted) return;
+    await AiAssistantSheet.show(
+      context,
+      autoPlayBriefing: autoPlayBriefing,
+      onShareCard: () => ref.read(dashboardViewModelProvider.notifier).setIndex(9),
+      onOpenQr: () => ref.read(dashboardViewModelProvider.notifier).setIndex(2),
+      onViewCardStats: () => ref.read(dashboardViewModelProvider.notifier).setIndex(2),
+      onSearchNearbyDirectory: (query, locationQuery) async {
+        ref.read(dashboardViewModelProvider.notifier).setIndex(0);
+        final nearbyVm = ref.read(nearbyDirectoryViewModelProvider.notifier);
+        final locText = (locationQuery ?? '').trim();
+        if (locText.isNotEmpty) {
+          try {
+            final results = await LocationHelper.searchLocationsByGeocoding(locText);
+            if (results.isNotEmpty) {
+              final first = results.first;
+              nearbyVm.setSelectedLocation(
+                BusinessLocationData(
+                  latitude: first.latitude,
+                  longitude: first.longitude,
+                  address: first.address.isNotEmpty ? first.address : locText,
+                  businessName: first.name.isNotEmpty ? first.name : locText,
+                ),
+              );
+            }
+          } catch (e) {
+            debugPrint('AI nearby geocode skipped for "$locText": $e');
+          }
+        }
+        nearbyVm.setSearchQuery(query.trim());
+      },
+    );
+  }
+
+  void _handleAiNotificationPayload(String? payload) {
+    if (!mounted || payload == null) return;
+    if (payload == ReminderNotificationService.dailyBriefingPayload) {
+      _openAiAssistantSheet(autoPlayBriefing: true);
+    }
+  }
 
   // ignore: unused_element
   Future<void> _handleCreateNewCard() async {
@@ -131,11 +176,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
         debugPrint('ReactiveContactSyncService init error: $e');
       }
       _checkForAppUpdate();
+
+      // Wire scheduled Daily Morning Voice Briefing notification taps & cold-start launches
+      final reminderService = ReminderNotificationService();
+      reminderService.ensureInitialized().then((_) {
+        if (!mounted) return;
+        _aiNotificationTapSub?.cancel();
+        _aiNotificationTapSub = reminderService.onNotificationTap.listen(_handleAiNotificationPayload);
+        final pendingPayload = reminderService.consumePendingLaunchPayload();
+        if (pendingPayload != null) {
+          _handleAiNotificationPayload(pendingPayload);
+        }
+      });
     });
   }
 
   @override
   void dispose() {
+    _aiNotificationTapSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -235,11 +293,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                   foregroundColor: Colors.white,
                   icon: const Icon(Icons.mic_none_rounded),
                   label: const Text('AI Assistant', style: TextStyle(fontWeight: FontWeight.w600)),
-                  onPressed: () => AiAssistantSheet.show(
-                    context,
-                    onShareCard: () => ref.read(dashboardViewModelProvider.notifier).setIndex(9),
-                    onOpenQr: () => ref.read(dashboardViewModelProvider.notifier).setIndex(2),
-                  ),
+                  onPressed: () => _openAiAssistantSheet(),
                 ),
               )
             : null,

@@ -7,7 +7,6 @@ import 'package:smartcard_flutter/core/services/qr_extraction_service.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_contact_model.dart';
 import 'package:smartcard_flutter/features/contact_preview_screen/presentation/view/contact_preview_screen.dart';
 import 'package:smartcard_flutter/core/widgets/duplicate_scan_popup_dialog.dart';
-import 'package:smartcard_flutter/core/services/firebase_contact_sync_service.dart';
 import 'package:smartcard_flutter/features/smart_scanner_screen/data/models/scan_type.dart';
 import 'package:smartcard_flutter/features/smart_scanner_screen/data/models/scanner_state.dart';
 import 'package:smartcard_flutter/features/smart_scanner_screen/data/models/qr_result.dart';
@@ -87,9 +86,6 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
 
       // When duplicate phone/contact is detected, show the 10-second transparent popup with the big swipe button
       if (isDuplicateFound && mounted) {
-        // Immediately sync existing contact to Firebase Firestore in background so it appears in Firebase console right away
-        FirebaseContactSyncService().syncContactToFirebase(duplicateCheck.existingContact!);
-
         final action = await DuplicateScanPopupDialog.show(
           context: context,
           incoming: scannedContact,

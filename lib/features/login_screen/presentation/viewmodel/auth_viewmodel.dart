@@ -10,7 +10,6 @@ import 'package:smartcard_flutter/features/contacts_screen/presentation/viewmode
 import 'package:smartcard_flutter/core/di/avatar_sync_notifier.dart';
 import 'package:smartcard_flutter/core/services/dio_client.dart';
 import 'package:smartcard_flutter/core/services/otp_autofill_service.dart';
-import 'package:smartcard_flutter/core/services/firebase_contact_sync_service.dart';
 import 'package:smartcard_flutter/core/utils/international_phone_helper.dart';
 import 'package:smartcard_flutter/features/profile_screen/data/models/user_model.dart';
 import 'package:smartcard_flutter/features/profile_screen/data/repositories/user_repository.dart';
@@ -115,9 +114,7 @@ class AuthViewModel extends Notifier<AuthUiState> {
       clearError: error == null,
       clearSuccess: success == null,
     );
-    if (status == AuthStatus.authenticated && state.currentUser?.id != null && state.currentUser!.id!.isNotEmpty) {
-      FirebaseContactSyncService().syncAllLocalScansToFirebase(userId: state.currentUser!.id);
-    }
+    // Contacts & scans sync cleanly via PostgreSQL <-> SQLite (BackendSyncService).
   }
 
   void clearMessages() {

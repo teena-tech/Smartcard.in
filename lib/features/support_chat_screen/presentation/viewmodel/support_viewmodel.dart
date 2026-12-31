@@ -3,7 +3,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/network/api_exceptions.dart';
-import 'package:smartcard_flutter/core/network/dio_service.dart';
 import 'package:smartcard_flutter/core/services/dio_client.dart';
 import 'package:smartcard_flutter/features/support_chat_screen/data/models/message_model.dart';
 import 'package:smartcard_flutter/features/support_chat_screen/data/repositories/support_repository.dart';
@@ -51,7 +50,7 @@ class SupportViewModel extends Notifier<SupportState> {
 
   @override
   SupportState build() {
-    _repository = SupportRepository(DioService());
+    _repository = SupportRepository();
     return const SupportState();
   }
 

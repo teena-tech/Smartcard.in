@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_contacts/flutter_contacts.dart' as fc;
 import 'package:permission_handler/permission_handler.dart';
+import 'package:smartcard_flutter/core/utils/phone_normalizer.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/app_contact.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_contact_model.dart';
 
@@ -41,27 +42,22 @@ class NativeContactService {
       }
 
       if (targetId == null) {
-        final cleanPhone = contact.phone.replaceAll(RegExp(r'[^\d]'), '');
-        final tailPhone = cleanPhone.length >= 10 ? cleanPhone.substring(cleanPhone.length - 10) : cleanPhone;
+        final tailPhone = PhoneNormalizer.last10(contact.phone);
+        final lowerEmail = contact.email.trim().toLowerCase();
         final deviceContacts = await fc.FlutterContacts.getAll(
           properties: {fc.ContactProperty.phone, fc.ContactProperty.email},
         );
         for (final devC in deviceContacts) {
-          if (contact.email.isNotEmpty &&
-              devC.emails.any((e) => e.address.trim().toLowerCase() == contact.email.trim().toLowerCase())) {
+          if (lowerEmail.isNotEmpty &&
+              devC.emails.any((e) => e.address.trim().toLowerCase() == lowerEmail)) {
             targetId = devC.id;
             break;
           }
-          if (cleanPhone.isNotEmpty) {
-            for (final p in devC.phones) {
-              final devDigits = p.number.replaceAll(RegExp(r'[^\d]'), '');
-              if (devDigits.isNotEmpty && (devDigits == cleanPhone || devDigits.endsWith(tailPhone))) {
-                targetId = devC.id;
-                break;
-              }
-            }
+          if (tailPhone.length >= 7 &&
+              devC.phones.any((p) => PhoneNormalizer.last10(p.number) == tailPhone)) {
+            targetId = devC.id;
+            break;
           }
-          if (targetId != null) break;
         }
       }
 

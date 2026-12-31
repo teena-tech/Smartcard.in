@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/data/models/ai_task_model.dart';
+import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/ai_settings_screen.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/viewmodel/ai_assistant_viewmodel.dart';
 
 class AiTasksDashboardScreen extends ConsumerStatefulWidget {
@@ -54,6 +55,15 @@ class _AiTasksDashboardScreenState extends ConsumerState<AiTasksDashboardScreen>
             tooltip: 'Play Daily Briefing',
             icon: const Icon(Icons.record_voice_over),
             onPressed: () => vm.playDailyBriefing(),
+          ),
+          IconButton(
+            tooltip: 'AI Settings',
+            icon: const Icon(Icons.tune_rounded),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AiSettingsScreen()),
+              );
+            },
           ),
           IconButton(
             tooltip: 'Refresh',

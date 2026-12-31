@@ -22,7 +22,8 @@ class BusinessCardScannerScreen extends ConsumerStatefulWidget {
   ConsumerState<BusinessCardScannerScreen> createState() => _BusinessCardScannerScreenState();
 }
 
-class _BusinessCardScannerScreenState extends ConsumerState<BusinessCardScannerScreen> {
+class _BusinessCardScannerScreenState extends ConsumerState<BusinessCardScannerScreen>
+    with WidgetsBindingObserver {
   final CameraService _cameraService = CameraService();
   final TextRecognizer _textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
 
@@ -36,10 +37,25 @@ class _BusinessCardScannerScreenState extends ConsumerState<BusinessCardScannerS
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _controller.setScanType(ScanType.businessCard);
     });
     _initCamera();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (_isCameraReady && (_analysisTimer == null || !_analysisTimer!.isActive)) {
+        _startContinuousAnalysis();
+      }
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      _analysisTimer?.cancel();
+      _analysisTimer = null;
+    }
   }
 
   Future<void> _initCamera() async {
@@ -167,6 +183,7 @@ class _BusinessCardScannerScreenState extends ConsumerState<BusinessCardScannerS
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _analysisTimer?.cancel();
     _cameraService.dispose();
     _textRecognizer.close();

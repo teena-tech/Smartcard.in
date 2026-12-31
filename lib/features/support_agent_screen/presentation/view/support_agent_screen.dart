@@ -3,7 +3,7 @@ import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:flutter/material.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:smartcard_flutter/core/widgets/common_app_bar.dart';
+import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/view/home_screen.dart';
 import 'package:smartcard_flutter/core/utils/responsive.dart';
@@ -72,7 +72,8 @@ class _SupportAgentScreenState extends ConsumerState<SupportAgentScreen> {
       extendBodyBehindAppBar: true,
       backgroundColor: colors.backgroundStart,
       bottomNavigationBar: const GlobalBottomNav(),
-      appBar: CommonAppBar(
+      appBar: MasterAppBar(
+        style: MasterHeaderStyle.gradient,
         titleText: 'Support Agent',
         showProfile: true,
         onProfileTap: () {

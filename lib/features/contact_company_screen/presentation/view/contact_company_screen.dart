@@ -3,7 +3,7 @@ import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:flutter/material.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/features/profile_screen/data/repositories/user_repository.dart';
-import 'package:smartcard_flutter/core/widgets/common_app_bar.dart';
+import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/view/home_screen.dart';
 import 'package:smartcard_flutter/core/utils/responsive.dart';
 
@@ -80,7 +80,8 @@ class _ContactCompanyScreenState extends ConsumerState<ContactCompanyScreen> {
       extendBodyBehindAppBar: true,
       backgroundColor: colors.backgroundStart,
       bottomNavigationBar: const GlobalBottomNav(),
-      appBar: CommonAppBar(
+      appBar: MasterAppBar(
+        style: MasterHeaderStyle.gradient,
         titleText: 'Support Request',
         showProfile: true,
         onProfileTap: () {

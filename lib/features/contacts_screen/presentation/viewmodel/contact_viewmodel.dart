@@ -15,12 +15,12 @@ import 'package:smartcard_flutter/core/services/contact_import_service.dart';
 import 'package:smartcard_flutter/core/services/contact_saver_service.dart';
 import 'package:smartcard_flutter/core/services/backend_sync_service.dart';
 import 'package:smartcard_flutter/core/services/export_service.dart';
-import 'package:smartcard_flutter/core/services/firebase_contact_sync_service.dart';
 import 'package:smartcard_flutter/core/services/location_helper.dart';
 import 'package:smartcard_flutter/core/utils/upload_url_resolver.dart';
 import 'package:smartcard_flutter/core/utils/phone_normalizer.dart';
 import 'package:smartcard_flutter/core/utils/company_normalizer.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/repositories/contact_repository.dart';
+import 'package:smartcard_flutter/features/contacts_screen/data/helpers/contact_record_classifier.dart';
 
 
 @immutable
@@ -123,7 +123,6 @@ class ContactViewModel extends Notifier<ContactState> {
   bool _isRefreshing = false;
   bool _isMatchingPhones = false;
   bool _hasLoadedContacts = false;
-  bool _didAttemptFirebaseRestore = false;
   Future<void>? _inFlightBackendLoad;
   String? _ownUserId;
   Set<String> _ownNormalizedPhones = {};
@@ -221,7 +220,6 @@ class ContactViewModel extends Notifier<ContactState> {
           _scannedContacts = [];
           _filteredContacts = [];
           _hasLoadedContacts = false;
-          _didAttemptFirebaseRestore = false;
           _cachedMatchedCount = 0;
           _cachedScannedCount = 0;
           _cachedPhoneCount = 0;
@@ -303,66 +301,27 @@ class ContactViewModel extends Notifier<ContactState> {
   int _cachedPhoneCount = 0;
   int _cachedScannedCount = 0;
 
-  static const Set<String> _genuineScanSources = {
-    'scan',
-    'scanned',
-    'card_scan',
-    'business_card',
-    'ocr',
-    'qr',
-    'nfc',
-  };
+  static bool isScannedContactRecord(ScannedContactModel c) =>
+      ContactRecordClassifier.isScannedContactRecord(c);
 
-  static bool isScannedContactRecord(ScannedContactModel c) {
-    if (c.id.startsWith('phone_') ||
-        c.id.startsWith('matched_') ||
-        c.id.startsWith('smart_')) {
-      return false;
-    }
-    final src = (c.source ?? '').trim().toLowerCase();
-    if (src == 'phone' || src == 'smart_card') {
-      return false;
-    }
-    if (_genuineScanSources.contains(src) || c.id.startsWith('scan_')) {
-      return true;
-    }
-    return c.imagePath != null && c.imagePath!.trim().isNotEmpty;
-  }
+  static Iterable<String> _allContactPhones(ScannedContactModel c) =>
+      ContactRecordClassifier.allContactPhones(c);
 
-  static Iterable<String> _allContactPhones(ScannedContactModel c) sync* {
-    if (c.phone.trim().isNotEmpty) yield c.phone;
-    if (c.alternativePhone != null && c.alternativePhone!.trim().isNotEmpty) {
-      yield c.alternativePhone!;
-    }
-    for (final ap in c.additionalPhones) {
-      if (ap.trim().isNotEmpty) yield ap;
-    }
-  }
+  bool _isOwnUserMatch(String? userId, String? matchedPhone, String? matchedTenDigit) =>
+      ContactRecordClassifier.isOwnUserMatch(
+        ownUserId: _ownUserId,
+        ownNormalizedPhones: _ownNormalizedPhones,
+        userId: userId,
+        matchedPhone: matchedPhone,
+        matchedTenDigit: matchedTenDigit,
+      );
 
-  bool _isOwnUserMatch(String? userId, String? matchedPhone, String? matchedTenDigit) {
-    final uid = (userId ?? '').trim();
-    if (_ownUserId != null && _ownUserId!.isNotEmpty && uid == _ownUserId) {
-      return true;
-    }
-    final ten = PhoneNormalizer.last10(matchedTenDigit ?? '');
-    if (ten.length >= 7 && _ownNormalizedPhones.contains(ten)) return true;
-    final p10 = PhoneNormalizer.last10(matchedPhone ?? '');
-    if (p10.length >= 7 && _ownNormalizedPhones.contains(p10)) return true;
-    return false;
-  }
-
-  bool _isOwnMatchedEntry(ScannedContactModel c) {
-    if (!c.id.startsWith('matched_')) return false;
-    final uid = (c.matchedUserId ?? '').trim();
-    if (_ownUserId != null && _ownUserId!.isNotEmpty &&
-        (uid == _ownUserId || c.id == 'matched_${_ownUserId!}')) {
-      return true;
-    }
-    return _allContactPhones(c).any((p) {
-      final p10 = PhoneNormalizer.last10(p);
-      return p10.length >= 7 && _ownNormalizedPhones.contains(p10);
-    });
-  }
+  bool _isOwnMatchedEntry(ScannedContactModel c) =>
+      ContactRecordClassifier.isOwnMatchedEntry(
+        contact: c,
+        ownUserId: _ownUserId,
+        ownNormalizedPhones: _ownNormalizedPhones,
+      );
 
   void _persistHiveSnapshots() {
     HiveScanDatabase.saveAllScannedRecords(_scannedContacts);
@@ -745,8 +704,6 @@ class ContactViewModel extends Notifier<ContactState> {
     await _loadSqliteContacts();
     _notify();
 
-    // Background cloud backup to Firebase Firestore
-    FirebaseContactSyncService().syncContactToFirebase(newContact);
     return newContact;
   }
 
@@ -826,7 +783,6 @@ class ContactViewModel extends Notifier<ContactState> {
     _recomputeCounts();
     _notify();
 
-    FirebaseContactSyncService().syncContactToFirebase(savedNewProfile);
     return savedNewProfile;
   }
 
@@ -945,25 +901,6 @@ class ContactViewModel extends Notifier<ContactState> {
           .toList();
       _allContacts = merged;
       _allContacts.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-
-      // Keep Firestore backup updated for genuine scans, and restore ONLY during empty recovery
-      try {
-        unawaited(FirebaseContactSyncService().syncAllLocalScansToFirebase());
-        final hasExistingScans = _allContacts.any(isScannedContactRecord);
-        if (!_didAttemptFirebaseRestore && safeServerContacts.isEmpty && !hasExistingScans) {
-          _didAttemptFirebaseRestore = true;
-          final restored = await FirebaseContactSyncService().restoreContactsFromFirebase();
-          if (restored.isNotEmpty) {
-            final refreshedHive = HiveScanDatabase.getAllScannedRecords();
-            _allContacts = _deduplicateScannedContacts([..._allContacts, ...refreshedHive])
-                .where((c) => !_deletingIds.contains(c.id) && !_isOwnMatchedEntry(c))
-                .toList();
-            _allContacts.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-          }
-        }
-      } catch (e) {
-        debugPrint('⚠️ Firebase sync/restore during load error: $e');
-      }
 
       // Restore favorites from server favorites sync record after uninstall/reinstall
       ({
@@ -1825,9 +1762,6 @@ class ContactViewModel extends Notifier<ContactState> {
       if (success) SqliteDatabase.updateSyncStatus(merged.id, 'synced');
     }).catchError((_) {});
 
-    // Sync merged record to Firebase Firestore
-    FirebaseContactSyncService().syncContactToFirebase(merged);
-
     debugPrint('✅ Merged contact ${incoming.name} → ${existing.name} (master phone: ${merged.phone}, extra phones: ${merged.additionalPhones.length})');
   }
 
@@ -1881,12 +1815,7 @@ class ContactViewModel extends Notifier<ContactState> {
       debugPrint('⚠️ Device contact sync error: $e');
     }
 
-    // 3. Immediately trigger background upload to Live Server Database & Firebase Firestore
-    try {
-      FirebaseContactSyncService().syncContactToFirebase(valid);
-    } catch (e) {
-      debugPrint('⚠️ Firebase sync error: $e');
-    }
+    // 3. Immediately trigger background upload to Live Server Database (PostgreSQL)
 
     try {
       BackendSyncService().uploadContact(valid).catchError((_) => false);
@@ -1994,7 +1923,6 @@ class ContactViewModel extends Notifier<ContactState> {
     for (final rid in removedIds) {
       await SqliteDatabase.deleteContact(rid);
       await HiveScanDatabase.deleteRecordAny(rid);
-      FirebaseContactSyncService().deleteContactFromFirebase(rid);
     }
     await HiveScanDatabase.deleteMatchingRecords(
       id: targetId,
@@ -2033,11 +1961,6 @@ class ContactViewModel extends Notifier<ContactState> {
       debugPrint('☁️ Contact $targetId permanently deleted from live server database.');
     } catch (e) {
       debugPrint('⚠️ Contact delete recorded in tombstone for background flush: $e');
-    }
-
-    // ── STEP 6: Delete from Firebase Firestore ───────────────────────────────
-    for (final rid in removedIds) {
-      FirebaseContactSyncService().deleteContactFromFirebase(rid);
     }
 
     // Done — remove from in-memory guard
@@ -2093,7 +2016,6 @@ class ContactViewModel extends Notifier<ContactState> {
               _allContacts[i] = updated;
               await SqliteDatabase.saveContact(updated);
               await HiveScanDatabase.saveScannedRecord(updated);
-              FirebaseContactSyncService().syncContactToFirebase(updated);
               changed = true;
             }
           }
@@ -2140,7 +2062,6 @@ class ContactViewModel extends Notifier<ContactState> {
           id: c.id,
           deviceContactId: c.deviceContactId,
         );
-        FirebaseContactSyncService().deleteContactFromFirebase(c.id);
         changed = true;
       }
     }
@@ -2205,9 +2126,6 @@ class ContactViewModel extends Notifier<ContactState> {
     _persistHiveSnapshots();
     _applyFilters();
     _notify();
-    if (isScannedContactRecord(updated)) {
-      unawaited(FirebaseContactSyncService().syncContactToFirebase(updated));
-    }
     unawaited(_uploadFavoriteUpdateAndSyncGroup(updated, willBeFavorite));
   }
 
@@ -2407,7 +2325,6 @@ class ContactViewModel extends Notifier<ContactState> {
     _persistHiveSnapshots();
     _applyFilters();
     _notify();
-    FirebaseContactSyncService().syncContactToFirebase(contact);
     BackendSyncService().uploadContactDetails(contact).then((res) async {
       if (res['success'] == true) {
         final serverMap = res['data'] as Map<String, dynamic>?;

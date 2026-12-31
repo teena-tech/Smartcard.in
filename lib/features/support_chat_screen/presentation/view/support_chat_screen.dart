@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:async';
 import 'package:smartcard_flutter/features/support_chat_screen/data/models/message_model.dart';
-import 'package:smartcard_flutter/core/widgets/common_app_bar.dart';
+import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
 import 'package:smartcard_flutter/core/widgets/global_bottom_nav.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/view/home_screen.dart';
 import 'package:smartcard_flutter/features/support_agent_screen/presentation/view/support_agent_screen.dart';
@@ -19,7 +19,8 @@ class SupportChatScreen extends ConsumerStatefulWidget {
   ConsumerState<SupportChatScreen> createState() => _SupportChatScreenState();
 }
 
-class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
+class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
+    with WidgetsBindingObserver {
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final FocusNode _focusNode = FocusNode();
@@ -30,6 +31,7 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     // Auto-scroll when keyboard opens if user is near bottom
     _focusNode.addListener(() {
@@ -54,23 +56,7 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
       }
     });
 
-    // Start message polling timer (check for new messages every 5 seconds)
-    _messagePollingTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
-      if (context.mounted) {
-        final authViewModel = ref.read(authViewModelProvider.notifier);
-        final supportViewModel = ref.read(supportViewModelProvider.notifier);
-        final userId = authViewModel.currentUser?.id;
-        if (userId != null) {
-          supportViewModel.fetchMessages(userId);
-          supportViewModel.fetchUnreadCount(userId);
-
-          // ONLY auto-scroll to bottom if user is currently reading bottom/latest messages
-          if (_scrollController.hasClients && _scrollController.offset <= 100) {
-            _scrollToBottom(animated: true);
-          }
-        }
-      }
-    });
+    _startMessagePolling();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final authViewModel = ref.read(authViewModelProvider.notifier);
@@ -83,8 +69,42 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
     });
   }
 
+  void _startMessagePolling() {
+    _messagePollingTimer?.cancel();
+    _messagePollingTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
+      if (!mounted || !context.mounted) {
+        timer.cancel();
+        return;
+      }
+      final authViewModel = ref.read(authViewModelProvider.notifier);
+      final supportViewModel = ref.read(supportViewModelProvider.notifier);
+      final userId = authViewModel.currentUser?.id;
+      if (userId != null) {
+        supportViewModel.fetchMessages(userId);
+        supportViewModel.fetchUnreadCount(userId);
+
+        if (_scrollController.hasClients && _scrollController.offset <= 100) {
+          _scrollToBottom(animated: true);
+        }
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _startMessagePolling();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      _messagePollingTimer?.cancel();
+      _messagePollingTimer = null;
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _messagePollingTimer?.cancel();
     _controller.dispose();
     _scrollController.dispose();
@@ -311,7 +331,8 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
       resizeToAvoidBottomInset: true,
       backgroundColor: colors.backgroundStart,
       bottomNavigationBar: const GlobalBottomNav(),
-      appBar: CommonAppBar(
+      appBar: MasterAppBar(
+        style: MasterHeaderStyle.gradient,
         titleText: 'Support Chat',
         showProfile: true,
         onProfileTap: () {

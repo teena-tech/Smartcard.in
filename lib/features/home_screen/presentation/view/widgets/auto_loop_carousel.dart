@@ -30,7 +30,8 @@ class AutoLoopCarousel extends StatefulWidget {
   State<AutoLoopCarousel> createState() => _AutoLoopCarouselState();
 }
 
-class _AutoLoopCarouselState extends State<AutoLoopCarousel> {
+class _AutoLoopCarouselState extends State<AutoLoopCarousel>
+    with WidgetsBindingObserver {
   PageController? _pageController;
   late int _virtualPage;
   static const int _multiplier = 10000;
@@ -64,9 +65,22 @@ class _AutoLoopCarouselState extends State<AutoLoopCarousel> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initController();
     if (widget.autoScroll) {
       _startAutoPlay();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (widget.autoScroll) _startAutoPlay();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      _stopAutoPlay();
+      _inactivityTimer?.cancel();
     }
   }
 
@@ -153,6 +167,7 @@ class _AutoLoopCarouselState extends State<AutoLoopCarousel> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _autoPlayTimer?.cancel();
     _inactivityTimer?.cancel();
     _pageController?.dispose();

@@ -27,6 +27,7 @@ import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
 import 'package:smartcard_flutter/core/widgets/delete_confirm_dialog.dart';
 import 'package:smartcard_flutter/core/widgets/whatsapp_logo_icon.dart';
 import 'package:smartcard_flutter/features/contact_detail_screen/presentation/view/widgets/quick_action_bar.dart';
+import 'package:smartcard_flutter/features/contact_detail_screen/presentation/view/widgets/contact_full_image_viewer.dart';
 import 'package:smartcard_flutter/core/services/contact_photo_resolver.dart';
 import 'package:smartcard_flutter/core/services/contact_photo_service.dart';
 import 'package:smartcard_flutter/core/utils/phone_normalizer.dart';
@@ -39,208 +40,17 @@ class ContactDetailScreen extends ConsumerStatefulWidget {
 
   const ContactDetailScreen({super.key, required this.contact, this.heroTag});
 
-  static void showFullImageDialog(BuildContext context, String? imageSource, String contactName, String initial, {String? heroTag}) {
-    if (imageSource == null || imageSource.trim().isEmpty) return;
-
-    final String resolvedSource = (!kIsWeb && File(imageSource).existsSync()) ||
-            imageSource.startsWith('data:') ||
-            imageSource.startsWith('http://') ||
-            imageSource.startsWith('https://')
-        ? imageSource
-        : UploadUrlResolver.resolve(imageSource, type: 'profile');
-
-    Widget imageWidget;
-    if (resolvedSource.startsWith('data:image') || resolvedSource.startsWith('data:')) {
-      final base64Bytes = safeBase64Decode(imageSource);
-      if (base64Bytes != null) {
-        imageWidget = Image.memory(
-          base64Bytes,
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.high,
-          isAntiAlias: true,
-          gaplessPlayback: true,
-        );
-      } else {
-        imageWidget = _buildFallbackInitial(initial);
-      }
-    } else if (resolvedSource.startsWith('http://') || resolvedSource.startsWith('https://')) {
-      imageWidget = CachedNetworkImage(
-        imageUrl: resolvedSource,
-        cacheKey: resolvedSource.split('?').first,
-        fit: BoxFit.contain,
-        filterQuality: FilterQuality.high,
-        fadeInDuration: Duration.zero,
-        fadeOutDuration: Duration.zero,
-        placeholder: (ctx, url) => const Center(
-          child: CircularProgressIndicator(color: AppColors.primaryRed),
-        ),
-        errorWidget: (c, url, err) => _buildFallbackInitial(initial),
+  static void showFullImageDialog(BuildContext context, String? imageSource, String contactName, String initial, {String? heroTag}) =>
+      ContactFullImageViewer.showFullImageDialog(
+        context,
+        imageSource,
+        contactName,
+        initial,
+        heroTag: heroTag,
       );
-    } else if (!kIsWeb) {
-      try {
-        final file = File(resolvedSource);
-        if (file.existsSync()) {
-          imageWidget = Image.file(
-            file,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.high,
-            isAntiAlias: true,
-            gaplessPlayback: true,
-          );
-        } else {
-          imageWidget = _buildFallbackInitial(initial);
-        }
-      } catch (_) {
-        imageWidget = _buildFallbackInitial(initial);
-      }
-    } else {
-      imageWidget = _buildFallbackInitial(initial);
-    }
 
-    showDialog(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.92),
-      barrierDismissible: true,
-      builder: (ctx) {
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: EdgeInsets.zero,
-          child: GestureDetector(
-            onTap: () => Navigator.of(ctx).pop(),
-            child: SizedBox(
-              width: double.infinity,
-              height: double.infinity,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  // Pinch-to-zoom full image
-                  InteractiveViewer(
-                    panEnabled: true,
-                    minScale: 0.8,
-                    maxScale: 5.0,
-                    child: Center(child: imageWidget),
-                  ),
-                  // Close button top-right
-                  Positioned(
-                    top: 48,
-                    right: 20,
-                    child: GestureDetector(
-                      onTap: () => Navigator.of(ctx).pop(),
-                      child: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: Colors.black54,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white24),
-                        ),
-                        child: const Icon(Icons.close_rounded, color: Colors.white, size: 22),
-                      ),
-                    ),
-                  ),
-                  // Contact name at bottom
-                  Positioned(
-                    bottom: 48,
-                    left: 20,
-                    right: 20,
-                    child: Text(
-                      contactName,
-                      textAlign: TextAlign.center,
-                      style: AppFonts.poppins(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        shadows: [const Shadow(color: Colors.black87, blurRadius: 8)],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  static Widget buildFullImageWidget(String? avatarSource, String initial) {
-    if (avatarSource == null || avatarSource.trim().isEmpty) {
-      return _buildFallbackInitial(initial);
-    }
-
-    final String resolvedSource = (!kIsWeb && File(avatarSource).existsSync()) ||
-            avatarSource.startsWith('data:') ||
-            avatarSource.startsWith('http://') ||
-            avatarSource.startsWith('https://')
-        ? avatarSource
-        : UploadUrlResolver.resolve(avatarSource, type: 'profile');
-
-    if (resolvedSource.startsWith('data:image') || resolvedSource.startsWith('data:')) {
-      final base64Bytes = safeBase64Decode(avatarSource);
-      if (base64Bytes != null) {
-        return Image.memory(
-          base64Bytes,
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.high,
-          isAntiAlias: true,
-          gaplessPlayback: true,
-          errorBuilder: (c, e, s) => _buildFallbackInitial(initial),
-        );
-      }
-      return _buildFallbackInitial(initial);
-    } else if (resolvedSource.startsWith('http://') || resolvedSource.startsWith('https://')) {
-      return CachedNetworkImage(
-        imageUrl: resolvedSource,
-        cacheKey: resolvedSource.split('?').first,
-        useOldImageOnUrlChange: true,
-        fit: BoxFit.contain,
-        filterQuality: FilterQuality.high,
-        fadeInDuration: Duration.zero,
-        fadeOutDuration: Duration.zero,
-        placeholder: (context, url) => const Center(
-          child: CircularProgressIndicator(color: AppColors.primaryRed),
-        ),
-        errorWidget: (c, url, err) => _buildFallbackInitial(initial),
-      );
-    } else if (!kIsWeb) {
-      try {
-        final file = File(resolvedSource);
-        if (file.existsSync()) {
-          return Image.file(
-            file,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.high,
-            isAntiAlias: true,
-            gaplessPlayback: true,
-            errorBuilder: (c, e, s) => _buildFallbackInitial(initial),
-          );
-        } else {
-          return _buildFallbackInitial(initial);
-        }
-      } catch (_) {
-        return _buildFallbackInitial(initial);
-      }
-    } else {
-      return _buildFallbackInitial(initial);
-    }
-  }
-
-  static Widget _buildFallbackInitial(String initial) {
-    return Container(
-      width: 320,
-      height: 320,
-      color: const Color(0xFFFEE2E2),
-      alignment: Alignment.center,
-      child: Text(
-        initial.isNotEmpty ? initial[0].toUpperCase() : '?',
-        style: AppFonts.poppins(
-          color: const Color(0xFFE53935),
-          fontSize: 72,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-  }
+  static Widget buildFullImageWidget(String? avatarSource, String initial) =>
+      ContactFullImageViewer.buildFullImageWidget(avatarSource, initial);
 
   @override
   ConsumerState<ContactDetailScreen> createState() => _ContactDetailScreenState();

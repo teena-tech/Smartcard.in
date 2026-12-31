@@ -28,6 +28,9 @@ const List<String> _defaultLogoPalette = [
   '#EC4899',
 ];
 
+/// Semantic alias for the Card Background & Style Editor screen.
+typedef CardStyleEditorScreen = CustomizeAiScreen;
+
 class CustomizeAiScreen extends ConsumerStatefulWidget {
   const CustomizeAiScreen({super.key});
 

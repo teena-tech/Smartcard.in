@@ -154,6 +154,7 @@ class AiUserPreferencesModel {
   final bool dailyBriefingEnabled;
   final String dailyBriefingTime;
   final int defaultReminderMinutes;
+  final bool calendarSyncEnabled;
 
   const AiUserPreferencesModel({
     this.preferredLanguage = 'en-IN',
@@ -162,6 +163,7 @@ class AiUserPreferencesModel {
     this.dailyBriefingEnabled = false,
     this.dailyBriefingTime = '08:30:00',
     this.defaultReminderMinutes = 15,
+    this.calendarSyncEnabled = false,
   });
 
   factory AiUserPreferencesModel.fromJson(Map<String, dynamic> json) {
@@ -172,6 +174,7 @@ class AiUserPreferencesModel {
       dailyBriefingEnabled: json['daily_briefing_enabled'] == true,
       dailyBriefingTime: (json['daily_briefing_time'] ?? '08:30:00').toString(),
       defaultReminderMinutes: int.tryParse((json['default_reminder_minutes'] ?? '15').toString()) ?? 15,
+      calendarSyncEnabled: json['calendar_sync_enabled'] == true,
     );
   }
 
@@ -182,6 +185,7 @@ class AiUserPreferencesModel {
         'daily_briefing_enabled': dailyBriefingEnabled,
         'daily_briefing_time': dailyBriefingTime,
         'default_reminder_minutes': defaultReminderMinutes,
+        'calendar_sync_enabled': calendarSyncEnabled,
       };
 
   AiUserPreferencesModel copyWith({
@@ -191,6 +195,7 @@ class AiUserPreferencesModel {
     bool? dailyBriefingEnabled,
     String? dailyBriefingTime,
     int? defaultReminderMinutes,
+    bool? calendarSyncEnabled,
   }) {
     return AiUserPreferencesModel(
       preferredLanguage: preferredLanguage ?? this.preferredLanguage,
@@ -199,6 +204,7 @@ class AiUserPreferencesModel {
       dailyBriefingEnabled: dailyBriefingEnabled ?? this.dailyBriefingEnabled,
       dailyBriefingTime: dailyBriefingTime ?? this.dailyBriefingTime,
       defaultReminderMinutes: defaultReminderMinutes ?? this.defaultReminderMinutes,
+      calendarSyncEnabled: calendarSyncEnabled ?? this.calendarSyncEnabled,
     );
   }
 }

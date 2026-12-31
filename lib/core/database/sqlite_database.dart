@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path/path.dart';
 import 'package:smartcard_flutter/core/database/hive_scan_database.dart';
 import 'package:smartcard_flutter/core/services/location_helper.dart';
+import 'package:smartcard_flutter/core/utils/phone_normalizer.dart';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_contact_model.dart';
 
 class SqliteDatabase {
@@ -208,7 +209,7 @@ class SqliteDatabase {
     throw StateError('SqliteDatabase failed to auto-initialize.');
   }
 
-  static String _cleanPhone(String phone) => phone.replaceAll(RegExp(r'\D'), '');
+  static String _cleanPhone(String phone) => PhoneNormalizer.digitsOnly(phone);
 
   static Future<void> _persistWebStorage() async {
     if (!kIsWeb) return;
@@ -499,9 +500,11 @@ class SqliteDatabase {
       idsToDelete.add('matched_$rawId');
     }
 
-    // Direct deletion by known ID variations ONLY
-    for (final targetId in idsToDelete) {
-      await db.delete(tableContacts, where: 'id = ?', whereArgs: [targetId]);
+    // Direct single-statement deletion by known ID variations
+    if (idsToDelete.isNotEmpty) {
+      final idList = idsToDelete.toList();
+      final placeholders = List.filled(idList.length, '?').join(', ');
+      await db.delete(tableContacts, where: 'id IN ($placeholders)', whereArgs: idList);
     }
     debugPrint('🗑️ [SqliteDatabase] Deleted contact $cleanId (variants: $idsToDelete) from SQLite.');
   }
@@ -672,14 +675,24 @@ class SqliteDatabase {
         if (rows.isNotEmpty) return _mapToContact(rows.first);
       }
 
-      // Fallback: phone-number match
+      // Fallback: indexed LIKE filter first, avoiding full-table scan
       if (phone != null && phone.isNotEmpty) {
-        final cleanP = _cleanPhone(phone);
-        if (cleanP.length >= 7) {
+        final tail = PhoneNormalizer.last10(phone);
+        if (tail.length >= 7) {
+          final likeTail = tail.substring(tail.length - 7);
+          final candidateRows = await db.query(
+            tableContacts,
+            where: 'phone LIKE ?',
+            whereArgs: ['%$likeTail%'],
+          );
+          for (final row in candidateRows) {
+            final rowPhone = _cleanPhone(row['phone']?.toString() ?? '');
+            if (rowPhone.endsWith(tail)) return _mapToContact(row);
+          }
+          // Secondary fallback if formatting characters split the last 7 digits
           final allRows = await db.query(tableContacts);
           for (final row in allRows) {
             final rowPhone = _cleanPhone(row['phone']?.toString() ?? '');
-            final tail = cleanP.length >= 10 ? cleanP.substring(cleanP.length - 10) : cleanP;
             if (rowPhone.endsWith(tail)) return _mapToContact(row);
           }
         }
@@ -738,7 +751,7 @@ class SqliteDatabase {
 
     final serverIdSet = filteredServerContacts.map((c) => c.id).toSet();
 
-    // Prune synced server-ID rows that no longer exist on the server (preserves pending, phone_*, matched_*, scan_* rows)
+    // Prune synced server-ID rows that no longer exist on the server in a single batch
     try {
       final existingSynced = await db.query(
         tableContacts,
@@ -746,22 +759,82 @@ class SqliteDatabase {
         where: 'sync_status = ?',
         whereArgs: ['synced'],
       );
+      final staleIds = <String>[];
       for (final row in existingSynced) {
         final rid = row['id']?.toString() ?? '';
         if (numericIdPattern.hasMatch(rid) && !serverIdSet.contains(rid)) {
-          await deleteContact(rid);
-          await HiveScanDatabase.deleteRecordAny(rid);
+          staleIds.add(rid);
         }
+      }
+      if (staleIds.isNotEmpty) {
+        final batch = db.batch();
+        for (final rid in staleIds) {
+          batch.delete(
+            tableContacts,
+            where: 'id IN (?, ?, ?)',
+            whereArgs: [rid, 'phone_$rid', 'matched_$rid'],
+          );
+        }
+        await batch.commit(noResult: true);
+        await Future.wait(staleIds.map(HiveScanDatabase.deleteRecordAny));
       }
     } catch (e) {
       debugPrint('⚠️ Stale server contact prune skipped: $e');
     }
 
-    // Upsert all valid server contacts
-    for (var contact in filteredServerContacts) {
-      await saveContact(contact);
+    // Preload existing local photo/image paths in ONE query so batch upsert preserves local avatars
+    final Map<String, Map<String, String?>> existingPhotosById = {};
+    if (filteredServerContacts.isNotEmpty) {
+      try {
+        final ids = filteredServerContacts.map((c) => c.id).where((id) => id.isNotEmpty).toList();
+        if (ids.isNotEmpty) {
+          final existingRows = await db.query(
+            tableContacts,
+            columns: ['id', 'profile_image', 'image_path'],
+          );
+          for (final row in existingRows) {
+            final rid = row['id']?.toString() ?? '';
+            if (rid.isNotEmpty) {
+              existingPhotosById[rid] = {
+                'profile_image': row['profile_image']?.toString(),
+                'image_path': row['image_path']?.toString(),
+              };
+            }
+          }
+        }
+      } catch (_) {}
     }
-    debugPrint('🔄 Reconciled ${filteredServerContacts.length} SmartCard contacts in SQLite.');
+
+    final mergedServerContacts = filteredServerContacts.map((contact) {
+      final prev = existingPhotosById[contact.id];
+      final existingProfileImg = prev?['profile_image'];
+      final existingImgPath = prev?['image_path'];
+
+      final effectiveProfileImg = (contact.profileImage != null &&
+              contact.profileImage!.trim().isNotEmpty &&
+              contact.profileImage!.trim().toLowerCase() != 'null')
+          ? contact.profileImage
+          : ((contact.matchedProfileImage != null &&
+                  contact.matchedProfileImage!.trim().isNotEmpty &&
+                  contact.matchedProfileImage!.trim().toLowerCase() != 'null')
+              ? contact.matchedProfileImage
+              : (existingProfileImg != null && existingProfileImg.trim().isNotEmpty
+                  ? existingProfileImg
+                  : null));
+
+      final effectiveImgPath = (contact.imagePath != null && contact.imagePath!.trim().isNotEmpty)
+          ? contact.imagePath
+          : (existingImgPath != null && existingImgPath.trim().isNotEmpty ? existingImgPath : null);
+
+      return contact.copyWith(
+        profileImage: effectiveProfileImg,
+        imagePath: effectiveImgPath,
+      );
+    }).toList();
+
+    // Batch-upsert all valid server contacts in a single SQLite transaction
+    await saveContacts(mergedServerContacts);
+    debugPrint('🔄 Reconciled ${mergedServerContacts.length} SmartCard contacts in SQLite.');
   }
 
   /// Updates the synchronization status of a contact in SQLite / Web.

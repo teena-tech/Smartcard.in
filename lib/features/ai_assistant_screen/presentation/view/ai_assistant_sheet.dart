@@ -4,23 +4,40 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/data/models/ai_language_model.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/data/models/ai_turn_response_model.dart';
+import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/ai_settings_screen.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/ai_tasks_dashboard_screen.dart';
+import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/widgets/conflict_resolution_card.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/viewmodel/ai_assistant_viewmodel.dart';
 
 class AiAssistantSheet extends ConsumerStatefulWidget {
   final VoidCallback? onShareCard;
   final VoidCallback? onOpenQr;
+  final void Function(String query, String? locationQuery)? onSearchNearbyDirectory;
+  final VoidCallback? onViewCardStats;
+  final String? initialPrompt;
+  final Map<String, dynamic>? initialDraft;
+  final bool autoPlayBriefing;
 
   const AiAssistantSheet({
     super.key,
     this.onShareCard,
     this.onOpenQr,
+    this.onSearchNearbyDirectory,
+    this.onViewCardStats,
+    this.initialPrompt,
+    this.initialDraft,
+    this.autoPlayBriefing = false,
   });
 
   static Future<void> show(
     BuildContext context, {
     VoidCallback? onShareCard,
     VoidCallback? onOpenQr,
+    void Function(String query, String? locationQuery)? onSearchNearbyDirectory,
+    VoidCallback? onViewCardStats,
+    String? initialPrompt,
+    Map<String, dynamic>? initialDraft,
+    bool autoPlayBriefing = false,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -29,6 +46,11 @@ class AiAssistantSheet extends ConsumerStatefulWidget {
       builder: (_) => AiAssistantSheet(
         onShareCard: onShareCard,
         onOpenQr: onOpenQr,
+        onSearchNearbyDirectory: onSearchNearbyDirectory,
+        onViewCardStats: onViewCardStats,
+        initialPrompt: initialPrompt,
+        initialDraft: initialDraft,
+        autoPlayBriefing: autoPlayBriefing,
       ),
     );
   }
@@ -44,7 +66,20 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => ref.read(aiAssistantViewModelProvider.notifier).bootstrap());
+    Future.microtask(() {
+      final vm = ref.read(aiAssistantViewModelProvider.notifier);
+      if (widget.autoPlayBriefing ||
+          (widget.initialPrompt ?? '').trim().isNotEmpty ||
+          (widget.initialDraft != null && widget.initialDraft!.isNotEmpty)) {
+        vm.startWithContext(
+          initialPrompt: widget.initialPrompt,
+          initialDraft: widget.initialDraft,
+          autoPlayBriefing: widget.autoPlayBriefing,
+        );
+      } else {
+        vm.bootstrap();
+      }
+    });
   }
 
   @override
@@ -76,6 +111,18 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
         Navigator.of(context).pop();
         widget.onOpenQr?.call();
         return;
+      case 'SEARCH_NEARBY_DIRECTORY':
+        final query = (action.searchQuery ?? '').trim();
+        final loc = action.locationQuery?.trim();
+        Navigator.of(context).pop();
+        if (query.isNotEmpty) {
+          widget.onSearchNearbyDirectory?.call(query, (loc != null && loc.isNotEmpty) ? loc : null);
+        }
+        return;
+      case 'VIEW_CARD_STATS':
+        Navigator.of(context).pop();
+        widget.onViewCardStats?.call();
+        return;
       case 'CALL_CONTACT':
         if ((action.phone ?? '').trim().isNotEmpty) {
           final uri = Uri(scheme: 'tel', path: action.phone!.trim());
@@ -94,6 +141,25 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
     }
   }
 
+  IconData _iconForSmartCardAction(String type) {
+    switch (type) {
+      case 'SEARCH_NEARBY_DIRECTORY':
+        return Icons.location_searching_rounded;
+      case 'VIEW_CARD_STATS':
+        return Icons.bar_chart_rounded;
+      case 'SHARE_CARD':
+        return Icons.share_rounded;
+      case 'OPEN_QR':
+        return Icons.qr_code_rounded;
+      case 'CALL_CONTACT':
+        return Icons.call_rounded;
+      case 'WHATSAPP_CONTACT':
+        return Icons.chat_rounded;
+      default:
+        return Icons.flash_on;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(aiAssistantViewModelProvider);
@@ -108,7 +174,7 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
     });
 
     return Container(
-      height: MediaQuery.of(context).size.height * 0.82,
+      height: MediaQuery.of(context).size.height * 0.84,
       padding: EdgeInsets.only(bottom: bottomInset),
       decoration: const BoxDecoration(
         color: Color(0xFFFDF8F8),
@@ -118,7 +184,7 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
         children: [
           // Drag handle + Top Bar
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 10, 12, 12),
+            padding: const EdgeInsets.fromLTRB(16, 10, 8, 12),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 colors: [AppColors.primaryRed, Color(0xFFB71C1C)],
@@ -168,20 +234,9 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
                         ],
                       ),
                     ),
-                    PopupMenuButton<String>(
-                      icon: const Icon(Icons.translate, color: Colors.white, size: 20),
-                      tooltip: 'Language',
-                      onSelected: (code) => vm.updateLanguage(code),
-                      itemBuilder: (_) => state.languages
-                          .map((l) => PopupMenuItem<String>(
-                                value: l.code,
-                                child: Text('${l.nativeName} (${l.englishName})'),
-                              ))
-                          .toList(),
-                    ),
                     IconButton(
                       tooltip: 'Tasks & Schedule',
-                      icon: const Icon(Icons.event_note, color: Colors.white, size: 22),
+                      icon: const Icon(Icons.event_note, color: Colors.white, size: 21),
                       onPressed: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(builder: (_) => const AiTasksDashboardScreen()),
@@ -192,6 +247,15 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
                       tooltip: 'Daily Briefing',
                       icon: const Icon(Icons.record_voice_over, color: Colors.white, size: 20),
                       onPressed: () => vm.playDailyBriefing(),
+                    ),
+                    IconButton(
+                      tooltip: 'AI Voice & Briefing Settings',
+                      icon: const Icon(Icons.tune_rounded, color: Colors.white, size: 21),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const AiSettingsScreen()),
+                        );
+                      },
                     ),
                   ],
                 ),
@@ -249,7 +313,7 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
                   alignment: msg.isUser ? Alignment.centerRight : Alignment.centerLeft,
                   child: Container(
                     margin: const EdgeInsets.only(bottom: 10),
-                    constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
+                    constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.84),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
                       color: msg.isUser ? AppColors.primaryRed : Colors.white,
@@ -274,6 +338,14 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
                             height: 1.35,
                           ),
                         ),
+                        if (msg.conflictInfo != null && msg.conflictInfo!.hasConflict)
+                          ConflictResolutionCard(
+                            conflictInfo: msg.conflictInfo!,
+                            isBusy: state.isSending,
+                            onPickSlot: (slotIso) => vm.resolveConflictWithSlot(slotIso),
+                            onOverrideAnyway: () => vm.overrideConflictAndSave(),
+                            onCancel: () => vm.cancelPendingDraft(),
+                          ),
                         if (msg.savedTask != null) ...[
                           const SizedBox(height: 8),
                           Container(
@@ -311,7 +383,7 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                               textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                             ),
-                            icon: const Icon(Icons.flash_on, size: 15),
+                            icon: Icon(_iconForSmartCardAction(msg.smartCardAction!.type), size: 15),
                             label: Text(msg.smartCardAction!.label ?? msg.smartCardAction!.type),
                             onPressed: () => _executeSmartCardAction(msg.smartCardAction!),
                           ),

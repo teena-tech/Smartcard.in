@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:smartcard_flutter/core/network/dio_service.dart';
+import 'package:smartcard_flutter/core/services/dio_client.dart';
 import 'package:smartcard_flutter/features/support_agent_screen/data/models/agent_model.dart';
 import 'package:smartcard_flutter/features/support_agent_screen/data/repositories/agent_repository.dart';
 
@@ -35,7 +35,7 @@ class AgentViewModel extends Notifier<AgentState> {
 
   @override
   AgentState build() {
-    _repository = AgentRepository(DioService());
+    _repository = AgentRepository(DioClient());
     return const AgentState();
   }
 

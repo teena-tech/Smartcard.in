@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'dart:io' show File;
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
@@ -21,6 +20,7 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:smartcard_flutter/core/utils/international_phone_helper.dart';
 import 'package:smartcard_flutter/core/widgets/whatsapp_logo_icon.dart';
 import 'package:smartcard_flutter/features/profile_screen/presentation/view/widgets/country_code_dropdown_dialog.dart';
+import 'package:smartcard_flutter/features/profile_screen/presentation/view/widgets/profile_upload_sheets.dart';
 
 
 
@@ -272,7 +272,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
-        builder: (ctx) => _ImageConfirmSheet(
+        builder: (ctx) => ProfileImageConfirmSheet(
           imagePath: imagePath,
           croppedPath: croppedPath,
           userId: userId,
@@ -287,7 +287,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
         barrierDismissible: false,
         barrierColor: Colors.black54,
         transitionDuration: const Duration(milliseconds: 300),
-        pageBuilder: (_, _, _) => const _HeartbeatSuccessOverlay(),
+        pageBuilder: (_, _, _) => const ProfileHeartbeatSuccessOverlay(),
       );
     } on Exception catch (e) {
       if (!mounted) return;
@@ -976,7 +976,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (errMsg != null) _ErrorBanner(errMsg!),
+                        if (errMsg != null) ProfileErrorBanner(errMsg!),
                         _DField('First Name', fn,
                             icon: Icons.person_outline,
                             textCapitalization: TextCapitalization.words),
@@ -1909,7 +1909,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
                           SizedBox(
                             width: double.infinity,
                             child: saving
-                                ? const _LoadingBtn()
+                                ? const ProfileLoadingBtn()
                                 : ElevatedButton.icon(
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: AppColors.primaryRed,
@@ -2281,7 +2281,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
                   padding: const EdgeInsets.all(20),
                   child: Column(
                     children: [
-                      if (errMsg != null) _ErrorBanner(errMsg!),
+                      if (errMsg != null) ProfileErrorBanner(errMsg!),
                       _DField('Full Address', addr,
                           icon: Icons.home_outlined,
                           maxLines: 3,
@@ -2458,7 +2458,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
                       SizedBox(
                         width: double.infinity,
                         child: saving
-                            ? const _LoadingBtn()
+                            ? const ProfileLoadingBtn()
                             : ElevatedButton.icon(
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: AppColors.primaryRed,
@@ -3042,360 +3042,6 @@ class _DField extends ConsumerWidget {
   }
 }
 
-// ── Error banner ─────────────────────────────────────────────
-class _ErrorBanner extends ConsumerWidget {
-  final String msg;
-  const _ErrorBanner(this.msg);
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.symmetric(
-          horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.red.shade50,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.red.shade200),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.error_outline,
-              color: Colors.red.shade600, size: 16),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(msg,
-                style: AppFonts.poppins(
-                    color: Colors.red.shade600,
-                    fontSize: 13)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Loading button ────────────────────────────────────────────
-class _LoadingBtn extends ConsumerWidget {
-  const _LoadingBtn();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Container(
-      height: 48,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: AppColors.primaryRed,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: const SizedBox(
-        width: 22,
-        height: 22,
-        child: CircularProgressIndicator(
-            color: Colors.white, strokeWidth: 2.5),
-      ),
-    );
-  }
-}
-
-
-
-// ── Image Confirm Sheet ──────────────────────────────────────
-class _ImageConfirmSheet extends ConsumerStatefulWidget {
-  final String imagePath;
-  final String? croppedPath;
-  final String userId;
-
-  const _ImageConfirmSheet({
-    required this.imagePath,
-    required this.croppedPath,
-    required this.userId,
-  });
-
-  @override
-  ConsumerState<_ImageConfirmSheet> createState() => _ImageConfirmSheetState();
-}
-
-class _ImageConfirmSheetState extends ConsumerState<_ImageConfirmSheet> {
-  bool _isUploading = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final imageWidget = kIsWeb
-        ? Image.network(widget.imagePath, fit: BoxFit.cover)
-        : Image.file(File(widget.imagePath), fit: BoxFit.cover);
-
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey[300],
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            'Confirm Image Change',
-            style: AppFonts.poppins(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: const Color(0xFF1E293B),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Are you sure you want to upload this photo?',
-            textAlign: TextAlign.center,
-            style: AppFonts.poppins(
-              fontSize: 14,
-              color: const Color(0xFF64748B),
-            ),
-          ),
-          const SizedBox(height: 24),
-          Container(
-            width: 160,
-            height: 160,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.primaryRed.withValues(alpha: 0.15), width: 3),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.1),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: ClipOval(
-              child: imageWidget,
-            ),
-          ),
-          const SizedBox(height: 32),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _isUploading ? null : () => Navigator.pop(context, false),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    side: const BorderSide(color: Color(0xFFCBD5E1)),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: Text(
-                    'Cancel',
-                    style: AppFonts.poppins(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF64748B),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: _isUploading ? null : _handleUpload,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryRed,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: _isUploading
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            color: Colors.white,
-                            strokeWidth: 2.5,
-                          ),
-                        )
-                      : Text(
-                          'OK',
-                          style: AppFonts.poppins(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _handleUpload() async {
-    setState(() {
-      _isUploading = true;
-    });
-
-    try {
-      final targetPath = widget.croppedPath ?? widget.imagePath;
-      final ok = await ref
-          .read(profileViewModelProvider.notifier)
-          .uploadProfileImageSafe(widget.userId, targetPath);
-
-      if (!mounted) return;
-
-      if (ok) {
-        // Also sync active card's work_profile image on backend (without double fetch)
-        try {
-          final cardVm = ref.read(cardViewModelProvider.notifier);
-          if (cardVm.currentCard != null) {
-            await cardVm.handleUploadProfileImage(targetPath, null);
-          } else {
-            await cardVm.fetchCards(widget.userId);
-          }
-        } catch (_) {}
-
-        if (mounted) {
-          Navigator.pop(context, true);
-        }
-      } else {
-        setState(() {
-          _isUploading = false;
-        });
-        final errorMsg = ref.read(profileViewModelProvider.notifier).errorMessage ??
-            'Upload failed. Please try again.';
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(errorMsg, style: AppFonts.poppins(color: Colors.white)),
-          backgroundColor: Colors.red.shade600,
-        ));
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isUploading = false;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Error: $e', style: AppFonts.poppins(color: Colors.white)),
-          backgroundColor: Colors.red.shade600,
-        ));
-      }
-    }
-  }
-}
-
-// ── Heartbeat Success Overlay ───────────────────────────────
-class _HeartbeatSuccessOverlay extends ConsumerStatefulWidget {
-  const _HeartbeatSuccessOverlay();
-
-  @override
-  ConsumerState<_HeartbeatSuccessOverlay> createState() => _HeartbeatSuccessOverlayState();
-}
-
-class _HeartbeatSuccessOverlayState extends ConsumerState<_HeartbeatSuccessOverlay>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    )..repeat(reverse: true);
-
-    _scaleAnimation = TweenSequence<double>([
-      TweenSequenceItem(
-        tween: Tween<double>(begin: 1.0, end: 1.25)
-            .chain(CurveTween(curve: Curves.elasticOut)),
-        weight: 50,
-      ),
-      TweenSequenceItem(
-        tween: Tween<double>(begin: 1.25, end: 1.0)
-            .chain(CurveTween(curve: Curves.easeIn)),
-        weight: 50,
-      ),
-    ]).animate(_controller);
-
-    // Auto dismiss after 2 seconds
-    Future.delayed(const Duration(milliseconds: 2400), () {
-      if (mounted) {
-        Navigator.of(context).pop();
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Material(
-        color: Colors.transparent,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ScaleTransition(
-              scale: _scaleAnimation,
-              child: Container(
-                width: 90,
-                height: 90,
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black26,
-                      blurRadius: 20,
-                      spreadRadius: 2,
-                    ),
-                  ],
-                ),
-                child: const Center(
-                  child: Icon(
-                    Icons.favorite,
-                    color: Colors.redAccent,
-                    size: 50,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              decoration: BoxDecoration(
-                color: Colors.black87,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                'Profile upload successfully!',
-                style: AppFonts.poppins(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 
 

@@ -10,6 +10,7 @@ import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_c
 import 'package:smartcard_flutter/core/database/sqlite_database.dart';
 import 'package:smartcard_flutter/core/services/contact_photo_resolver.dart';
 import 'package:smartcard_flutter/core/services/contact_photo_service.dart';
+import 'package:smartcard_flutter/core/utils/phone_normalizer.dart';
 
 class ContactSaverService {
   static const MethodChannel _nativeContactsChannel =
@@ -405,9 +406,8 @@ class ContactSaverService {
     String? name,
   }) async {
     if (kIsWeb) return null;
-    final cleanPhone = phone.replaceAll(RegExp(r'\D'), '');
-    if (cleanPhone.length < 7) return null;
-    final tail10 = cleanPhone.length >= 10 ? cleanPhone.substring(cleanPhone.length - 10) : cleanPhone;
+    final tail10 = PhoneNormalizer.last10(phone);
+    if (tail10.length < 7) return null;
     final targetCompany = company.trim().toLowerCase();
     final targetName = (name ?? '').trim().toLowerCase();
 
@@ -420,14 +420,7 @@ class ContactSaverService {
       );
 
       for (final dev in deviceContacts) {
-        bool phoneMatched = false;
-        for (final p in dev.phones) {
-          final pDigits = p.number.replaceAll(RegExp(r'\D'), '');
-          if (pDigits.endsWith(tail10) || cleanPhone == pDigits) {
-            phoneMatched = true;
-            break;
-          }
-        }
+        final phoneMatched = dev.phones.any((p) => PhoneNormalizer.last10(p.number) == tail10);
         if (!phoneMatched) continue;
 
         final devComp = dev.organizations.isNotEmpty ? (dev.organizations.first.name ?? '').trim().toLowerCase() : '';

@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:smartcard_flutter/features/contacts_screen/data/models/scanned_contact_model.dart';
-import 'package:smartcard_flutter/core/network/api_paths.dart';
+import 'package:smartcard_flutter/core/services/api_config.dart';
 import 'package:smartcard_flutter/core/network/connectivity_service.dart';
 import 'package:smartcard_flutter/core/services/dio_client.dart';
 import 'package:smartcard_flutter/core/database/sqlite_database.dart';
@@ -19,7 +19,7 @@ class ScannerRepositoryImpl implements IScannerRepository {
   @override
   Future<ScannedContactModel> fetchAndCacheScannedContact(String qrValue) async {
     final payload = {'qr_value': qrValue};
-    final response = await _client.dio.post(ApiPaths.qrPreview, data: payload);
+    final response = await _client.dio.post(ApiConfig.qrPreview, data: payload);
     final raw = response.data['data'] ?? response.data;
     final contact = ScannedContactModel.fromJson(Map<String, dynamic>.from(raw as Map));
 
