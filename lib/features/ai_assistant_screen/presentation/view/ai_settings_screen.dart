@@ -1,23 +1,54 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
+import 'package:smartcard_flutter/core/constants/app_fonts.dart';
+import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/data/models/ai_language_model.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/viewmodel/ai_assistant_viewmodel.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/services/calendar_conflict_service.dart';
+import 'package:smartcard_flutter/features/ai_assistant_screen/services/call_alert_bridge_service.dart';
+import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
 
-/// Dedicated SmartCard AI Voice & Briefing Settings screen:
-/// 10-language picker, speech rate slider, hands-free auto-listen toggle,
-/// daily morning voice briefing time picker, default advance reminder,
-/// and device calendar conflict detection & sync toggle.
-class AiSettingsScreen extends ConsumerStatefulWidget {
+/// Standalone SmartCard-themed AI Voice & Briefing Settings screen using [MasterAppBar].
+class AiSettingsScreen extends ConsumerWidget {
   const AiSettingsScreen({super.key});
 
   @override
-  ConsumerState<AiSettingsScreen> createState() => _AiSettingsScreenState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = ref.watch(themeViewModelProvider).colors;
+    return Scaffold(
+      backgroundColor: colors.backgroundStart,
+      appBar: const MasterAppBar(
+        titleText: 'AI Voice & Settings',
+        showBackButton: true,
+        showProfile: false,
+      ),
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [colors.backgroundStart, colors.backgroundEnd],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
+        child: const AiSettingsBody(),
+      ),
+    );
+  }
 }
 
-class _AiSettingsScreenState extends ConsumerState<AiSettingsScreen> {
+/// Reusable SmartCard-themed AI Settings Body embedded inside [AiHubScreen] Settings tab
+/// and [AiSettingsScreen]. Fully theme-aware across Light, Dark, and Pure Black modes.
+class AiSettingsBody extends ConsumerStatefulWidget {
+  const AiSettingsBody({super.key});
+
+  @override
+  ConsumerState<AiSettingsBody> createState() => _AiSettingsBodyState();
+}
+
+class _AiSettingsBodyState extends ConsumerState<AiSettingsBody> {
   bool _hasCalendarPermission = false;
+  bool _canScheduleExactAlarms = true;
 
   @override
   void initState() {
@@ -25,8 +56,12 @@ class _AiSettingsScreenState extends ConsumerState<AiSettingsScreen> {
     Future.microtask(() async {
       await ref.read(aiAssistantViewModelProvider.notifier).bootstrap();
       final granted = await CalendarConflictService().hasCalendarPermission();
+      final exactAlarms = await CallAlertBridgeService().canScheduleExactAlarms();
       if (mounted) {
-        setState(() => _hasCalendarPermission = granted);
+        setState(() {
+          _hasCalendarPermission = granted;
+          _canScheduleExactAlarms = exactAlarms;
+        });
       }
     });
   }
@@ -64,238 +99,456 @@ class _AiSettingsScreenState extends ConsumerState<AiSettingsScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(aiAssistantViewModelProvider);
     final vm = ref.read(aiAssistantViewModelProvider.notifier);
+    final colors = ref.watch(themeViewModelProvider).colors;
     final prefs = state.preferences;
     final activeLang = AiLanguageOption.byCode(prefs.preferredLanguage);
     final briefingTod = _parseBriefingTime(prefs.dailyBriefingTime);
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFFDF8F8),
-      appBar: AppBar(
-        backgroundColor: AppColors.primaryRed,
-        foregroundColor: Colors.white,
-        title: const Text('AI Assistant Settings'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          // 1. Voice Language Picker (10 Indian Languages)
-          _SectionCard(
-            title: 'Assistant Language',
-            subtitle: 'Voice recognition, AI replies & daily briefing language',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: state.languages.map((lang) {
-                    final selected = lang.code.toLowerCase() == prefs.preferredLanguage.toLowerCase();
-                    return ChoiceChip(
-                      label: Text('${lang.nativeName} (${lang.englishName.split(' ').first})'),
-                      selected: selected,
-                      selectedColor: AppColors.primaryRed,
-                      labelStyle: TextStyle(
-                        color: selected ? Colors.white : Colors.black87,
-                        fontSize: 12,
-                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      ),
-                      backgroundColor: Colors.grey.shade100,
-                      onSelected: (_) => vm.updateLanguage(lang.code),
-                    );
-                  }).toList(),
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
+      children: [
+        // 1. Voice Language Picker (10 Indian Languages)
+        _SectionCard(
+          title: 'Assistant Language',
+          subtitle: 'Voice recognition, AI replies & daily briefing language',
+          colors: colors,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: state.languages.map((lang) {
+                  final selected =
+                      lang.code.toLowerCase() == prefs.preferredLanguage.toLowerCase();
+                  return ChoiceChip(
+                    label: Text('${lang.nativeName} (${lang.englishName.split(' ').first})'),
+                    selected: selected,
+                    selectedColor: AppColors.primaryRed,
+                    backgroundColor: colors.panel,
+                    side: BorderSide(
+                      color: selected ? AppColors.primaryRed : colors.border,
+                    ),
+                    labelStyle: AppFonts.poppins(
+                      color: selected ? Colors.white : colors.text,
+                      fontSize: 12,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                    onSelected: (_) => vm.updateLanguage(lang.code),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Greeting: "${activeLang.greeting}"',
+                style: AppFonts.poppins(
+                  fontSize: 12,
+                  color: colors.muted,
+                  fontStyle: FontStyle.italic,
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  'Greeting: "${activeLang.greeting}"',
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700, fontStyle: FontStyle.italic),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
+        ),
+        const SizedBox(height: 14),
 
-          const SizedBox(height: 14),
+        // 2. Speech Rate & Hands-Free Mode
+        _SectionCard(
+          title: 'Voice & Hands-Free Mode',
+          subtitle: 'Adjust Text-to-Speech speed and automatic follow-up listening',
+          colors: colors,
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Text(
+                    'Speech Speed',
+                    style: AppFonts.poppins(
+                      color: colors.text,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '${prefs.speechRate.toStringAsFixed(2)}x',
+                    style: AppFonts.poppins(
+                      color: AppColors.primaryRed,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+              Slider(
+                value: prefs.speechRate.clamp(0.6, 1.6),
+                min: 0.6,
+                max: 1.6,
+                divisions: 10,
+                activeColor: AppColors.primaryRed,
+                onChanged: (v) {
+                  vm.updatePreferences(
+                    prefs.copyWith(speechRate: double.parse(v.toStringAsFixed(2))),
+                  );
+                },
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.volume_up_rounded, size: 17),
+                  label: Text(
+                    'Test Voice',
+                    style: AppFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primaryRed,
+                    side: const BorderSide(color: AppColors.primaryRed),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () => vm.previewVoice(
+                    languageCode: prefs.preferredLanguage,
+                    speechRate: prefs.speechRate,
+                  ),
+                ),
+              ),
+              Divider(height: 20, color: colors.border.withValues(alpha: 0.6)),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                activeTrackColor: AppColors.primaryRed,
+                title: Text(
+                  'Hands-Free Auto-Listen',
+                  style: AppFonts.poppins(
+                    color: colors.text,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  'Automatically open microphone after AI asks a follow-up question',
+                  style: AppFonts.poppins(color: colors.muted, fontSize: 12),
+                ),
+                value: prefs.autoListen,
+                onChanged: (val) => vm.updatePreferences(prefs.copyWith(autoListen: val)),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
 
-          // 2. Speech Rate & Hands-Free Mode
-          _SectionCard(
-            title: 'Voice & Hands-Free Mode',
-            subtitle: 'Adjust Text-to-Speech speed and automatic follow-up listening',
-            child: Column(
-              children: [
+        // 3. Daily Morning Voice Briefing & Call Alerts
+        _SectionCard(
+          title: 'Daily Morning Voice Briefing',
+          subtitle: 'Scheduled morning briefing & incoming call-style reminders',
+          colors: colors,
+          child: Column(
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                activeTrackColor: AppColors.primaryRed,
+                title: Text(
+                  'Enable Daily Briefing',
+                  style: AppFonts.poppins(
+                    color: colors.text,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  prefs.dailyBriefingEnabled
+                      ? 'Scheduled every day at ${briefingTod.format(context)}'
+                      : 'Turn on to get a morning schedule & card summary alert',
+                  style: AppFonts.poppins(color: colors.muted, fontSize: 12),
+                ),
+                value: prefs.dailyBriefingEnabled,
+                onChanged: (val) =>
+                    vm.updatePreferences(prefs.copyWith(dailyBriefingEnabled: val)),
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.alarm_rounded, color: AppColors.primaryRed),
+                title: Text(
+                  'Briefing Time',
+                  style: AppFonts.poppins(
+                    color: colors.text,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  briefingTod.format(context),
+                  style: AppFonts.poppins(color: colors.muted, fontSize: 12.5),
+                ),
+                trailing: TextButton(
+                  onPressed: () => _pickBriefingTime(prefs.dailyBriefingTime),
+                  child: Text(
+                    'Change',
+                    style: AppFonts.poppins(
+                      color: AppColors.primaryRed,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                activeTrackColor: AppColors.primaryRed,
+                title: Text(
+                  'Incoming Call-Style Alerts',
+                  style: AppFonts.poppins(
+                    color: colors.text,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  'Ring like an incoming call on lock screen with Answer, Snooze & voice readout',
+                  style: AppFonts.poppins(color: colors.muted, fontSize: 12),
+                ),
+                value: prefs.callAlertEnabled,
+                onChanged: (val) =>
+                    vm.updatePreferences(prefs.copyWith(callAlertEnabled: val)),
+              ),
+              if (!_canScheduleExactAlarms)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.favoriteGold.withValues(alpha: colors.isDark ? 0.16 : 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.favoriteGold.withValues(alpha: 0.6)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.alarm_on_rounded, color: AppColors.favoriteGold, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Allow Exact Alarms for on-the-second call alerts.',
+                          style: AppFonts.poppins(color: colors.text, fontSize: 11.5),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          await CallAlertBridgeService().openExactAlarmSettings();
+                          final updated = await CallAlertBridgeService().canScheduleExactAlarms();
+                          if (mounted) setState(() => _canScheduleExactAlarms = updated);
+                        },
+                        child: Text(
+                          'Allow',
+                          style: AppFonts.poppins(
+                            color: AppColors.primaryRed,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 6),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primaryRed,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.ring_volume_rounded, size: 18),
+                  label: Text(
+                    'Preview Incoming Call Alert & Voice Briefing',
+                    style: AppFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                  onPressed: state.isSending ? null : () => vm.triggerCallAlertPreview(null),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primaryRed,
+                    side: BorderSide(color: AppColors.primaryRed.withValues(alpha: 0.65)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.record_voice_over_rounded, size: 17),
+                  label: Text(
+                    'Play Briefing Now',
+                    style: AppFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                  onPressed: state.isSending ? null : () => vm.playDailyBriefing(),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // 4. Device Calendar Conflict Detection & Lead Time
+        _SectionCard(
+          title: 'Device Calendar Conflict Detection',
+          subtitle: 'Check phone calendar busy slots before booking & sync confirmed meetings',
+          colors: colors,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                activeTrackColor: AppColors.primaryRed,
+                title: Text(
+                  'Calendar Sync & Conflict Check',
+                  style: AppFonts.poppins(
+                    color: colors.text,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  _hasCalendarPermission
+                      ? 'Calendar permission granted'
+                      : 'Will request device calendar access when enabled',
+                  style: AppFonts.poppins(color: colors.muted, fontSize: 12),
+                ),
+                value: prefs.calendarSyncEnabled,
+                onChanged: (val) async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  final ok = await vm.toggleCalendarSync(val);
+                  final granted = await CalendarConflictService().hasCalendarPermission();
+                  if (!mounted) return;
+                  setState(() => _hasCalendarPermission = granted);
+                  if (val && !ok) {
+                    messenger.showSnackBar(
+                      const SnackBar(
+                        content:
+                            Text('Calendar permission is needed to detect meeting conflicts.'),
+                      ),
+                    );
+                  }
+                },
+              ),
+
+              // Target Calendar Picker (persisted in PostgreSQL `selected_calendar_id` & `selected_calendar_name`)
+              if (_hasCalendarPermission || state.calendarPermissionGranted) ...[
+                Divider(height: 18, color: colors.border.withValues(alpha: 0.6)),
                 Row(
                   children: [
-                    const Text('Speech Speed', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                    const Spacer(),
-                    Text(
-                      '${prefs.speechRate.toStringAsFixed(2)}x',
-                      style: const TextStyle(
-                        color: AppColors.primaryRed,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Target Calendar',
+                            style: AppFonts.poppins(
+                              color: colors.text,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            (prefs.selectedCalendarName ?? '').trim().isNotEmpty
+                                ? 'Active: ${prefs.selectedCalendarName}'
+                                : 'Choose which calendar SmartCard syncs events with',
+                            style: AppFonts.poppins(color: colors.muted, fontSize: 11.5),
+                          ),
+                        ],
                       ),
+                    ),
+                    IconButton(
+                      tooltip: 'Refresh Calendars',
+                      visualDensity: VisualDensity.compact,
+                      icon: state.isCalendarSyncing
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.primaryRed,
+                              ),
+                            )
+                          : Icon(Icons.sync_rounded, color: colors.muted, size: 18),
+                      onPressed: state.isCalendarSyncing
+                          ? null
+                          : () => vm.refreshExternalCalendarEvents(requestPermission: false),
                     ),
                   ],
                 ),
-                Slider(
-                  value: prefs.speechRate.clamp(0.6, 1.6),
-                  min: 0.6,
-                  max: 1.6,
-                  divisions: 10,
-                  activeColor: AppColors.primaryRed,
-                  onChanged: (v) {
-                    vm.updatePreferences(prefs.copyWith(speechRate: double.parse(v.toStringAsFixed(2))));
-                  },
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.volume_up_rounded, size: 17),
-                    label: const Text('Test Voice'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.primaryRed,
-                      side: const BorderSide(color: AppColors.primaryRed),
-                    ),
-                    onPressed: () => vm.previewVoice(
-                      languageCode: prefs.preferredLanguage,
-                      speechRate: prefs.speechRate,
-                    ),
-                  ),
-                ),
-                const Divider(height: 20),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  activeTrackColor: AppColors.primaryRed,
-                  title: const Text(
-                    'Hands-Free Auto-Listen',
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: const Text(
-                    'Automatically open microphone after AI asks a follow-up question',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  value: prefs.autoListen,
-                  onChanged: (val) => vm.updatePreferences(prefs.copyWith(autoListen: val)),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 14),
-
-          // 3. Daily Morning Voice Briefing
-          _SectionCard(
-            title: 'Daily Morning Voice Briefing',
-            subtitle: 'Scheduled notification that launches & reads your day aloud',
-            child: Column(
-              children: [
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  activeTrackColor: AppColors.primaryRed,
-                  title: const Text(
-                    'Enable Daily Briefing',
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    prefs.dailyBriefingEnabled
-                        ? 'Scheduled every day at ${briefingTod.format(context)}'
-                        : 'Turn on to get a morning schedule & card summary alert',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  value: prefs.dailyBriefingEnabled,
-                  onChanged: (val) => vm.updatePreferences(prefs.copyWith(dailyBriefingEnabled: val)),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.alarm_rounded, color: AppColors.primaryRed),
-                  title: const Text('Briefing Time', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                  subtitle: Text(briefingTod.format(context)),
-                  trailing: TextButton(
-                    onPressed: () => _pickBriefingTime(prefs.dailyBriefingTime),
-                    child: const Text('Change'),
-                  ),
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryRed,
-                      foregroundColor: Colors.white,
-                    ),
-                    icon: const Icon(Icons.record_voice_over, size: 17),
-                    label: const Text('Play Briefing Now'),
-                    onPressed: state.isSending ? null : () => vm.playDailyBriefing(),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 14),
-
-          // 4. Device Calendar Conflict Detection & Sync
-          _SectionCard(
-            title: 'Device Calendar Conflict Detection',
-            subtitle: 'Check phone calendar busy slots before booking & sync confirmed meetings',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  activeTrackColor: AppColors.primaryRed,
-                  title: const Text(
-                    'Calendar Sync & Conflict Check',
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    _hasCalendarPermission
-                        ? 'Calendar permission granted'
-                        : 'Will request device calendar access when enabled',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  value: prefs.calendarSyncEnabled,
-                  onChanged: (val) async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    final ok = await vm.toggleCalendarSync(val);
-                    final granted = await CalendarConflictService().hasCalendarPermission();
-                    if (!mounted) return;
-                    setState(() => _hasCalendarPermission = granted);
-                    if (val && !ok) {
-                      messenger.showSnackBar(
-                        const SnackBar(
-                          content: Text('Calendar permission is needed to detect meeting conflicts.'),
-                        ),
-                      );
-                    }
-                  },
-                ),
-                const Divider(height: 16),
-                const Text(
-                  'Default Reminder Lead Time',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                ),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: [5, 10, 15, 30, 60].map((mins) {
-                    final selected = prefs.defaultReminderMinutes == mins;
-                    return ChoiceChip(
-                      label: Text('$mins min'),
-                      selected: selected,
-                      selectedColor: AppColors.primaryRed,
-                      labelStyle: TextStyle(
-                        color: selected ? Colors.white : Colors.black87,
-                        fontSize: 12,
-                      ),
-                      onSelected: (_) => vm.updatePreferences(
-                        prefs.copyWith(defaultReminderMinutes: mins),
-                      ),
-                    );
-                  }).toList(),
-                ),
+                if (state.writableCalendars.isEmpty)
+                  Text(
+                    'No writable calendars detected yet. Tap refresh to scan Google / device accounts.',
+                    style: AppFonts.poppins(color: colors.muted, fontSize: 11.5),
+                  )
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: state.writableCalendars.map((cal) {
+                      final selected = (prefs.selectedCalendarId ?? '').trim() == cal.id;
+                      return ChoiceChip(
+                        avatar: Icon(
+                          cal.isGoogleCalendar
+                              ? Icons.event_available_rounded
+                              : Icons.calendar_today_rounded,
+                          size: 14,
+                          color: selected ? Colors.white : AppColors.primaryRed,
+                        ),
+                        label: Text(cal.chipLabel),
+                        selected: selected,
+                        selectedColor: AppColors.primaryRed,
+                        backgroundColor: colors.panel,
+                        side: BorderSide(
+                          color: selected ? AppColors.primaryRed : colors.border,
+                        ),
+                        labelStyle: AppFonts.poppins(
+                          color: selected ? Colors.white : colors.text,
+                          fontSize: 11.5,
+                          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                        ),
+                        onSelected: (_) => vm.selectTargetCalendar(cal),
+                      );
+                    }).toList(),
+                  ),
               ],
-            ),
+
+              Divider(height: 18, color: colors.border.withValues(alpha: 0.6)),
+              Text(
+                'Default Reminder Lead Time',
+                style: AppFonts.poppins(
+                  color: colors.text,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [5, 10, 15, 30, 60].map((mins) {
+                  final selected = prefs.defaultReminderMinutes == mins;
+                  return ChoiceChip(
+                    label: Text('$mins min'),
+                    selected: selected,
+                    selectedColor: AppColors.primaryRed,
+                    backgroundColor: colors.panel,
+                    side: BorderSide(
+                      color: selected ? AppColors.primaryRed : colors.border,
+                    ),
+                    labelStyle: AppFonts.poppins(
+                      color: selected ? Colors.white : colors.text,
+                      fontSize: 12,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                    onSelected: (_) => vm.updatePreferences(
+                      prefs.copyWith(defaultReminderMinutes: mins),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -303,36 +556,50 @@ class _AiSettingsScreenState extends ConsumerState<AiSettingsScreen> {
 class _SectionCard extends StatelessWidget {
   final String title;
   final String subtitle;
+  final AppColors colors;
   final Widget child;
 
   const _SectionCard({
     required this.title,
     required this.subtitle,
+    required this.colors,
     required this.child,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade200),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        color: colors.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colors.border),
+        boxShadow: colors.isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.03),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          Text(
+            title,
+            style: AppFonts.poppins(
+              color: colors.text,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           const SizedBox(height: 2),
-          Text(subtitle, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+          Text(
+            subtitle,
+            style: AppFonts.poppins(fontSize: 12, color: colors.muted),
+          ),
           const SizedBox(height: 12),
           child,
         ],

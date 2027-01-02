@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
+import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/data/models/ai_turn_response_model.dart';
 
-/// Interactive conflict resolution card shown inside SmartCard AI chat
-/// when a requested meeting/appointment overlaps a device calendar or task event.
+/// Interactive conflict resolution card supporting both Voice & Tap resolution.
+/// Fully theme-aware across SmartCard Light, Dark, and Pure Black modes.
 class ConflictResolutionCard extends StatelessWidget {
   final AiConflictInfo conflictInfo;
+  final String? proposedTitle;
+  final AppColors colors;
   final bool isBusy;
   final void Function(String slotIso) onPickSlot;
   final VoidCallback onOverrideAnyway;
@@ -15,10 +18,12 @@ class ConflictResolutionCard extends StatelessWidget {
   const ConflictResolutionCard({
     super.key,
     required this.conflictInfo,
+    required this.colors,
     required this.isBusy,
     required this.onPickSlot,
     required this.onOverrideAnyway,
     required this.onCancel,
+    this.proposedTitle,
   });
 
   String _formatSlotLabel(String rawIso) {
@@ -30,9 +35,9 @@ class ConflictResolutionCard extends StatelessWidget {
     final isTomorrow =
         dt.year == tomorrow.year && dt.month == tomorrow.month && dt.day == tomorrow.day;
     final timeStr = DateFormat('h:mm a').format(dt);
-    if (isToday) return 'Today $timeStr';
-    if (isTomorrow) return 'Tomorrow $timeStr';
-    return DateFormat('EEE, d MMM • h:mm a').format(dt);
+    if (isToday) return timeStr;
+    if (isTomorrow) return 'Tmrw $timeStr';
+    return DateFormat('EEE, h:mm a').format(dt);
   }
 
   String _formatConflictRange() {
@@ -54,99 +59,180 @@ class ConflictResolutionCard extends StatelessWidget {
     final conflictTitle = (conflictInfo.conflictingTitle ?? '').trim().isNotEmpty
         ? conflictInfo.conflictingTitle!.trim()
         : 'Existing Event';
+    final source = (conflictInfo.sourceLabel ?? '').trim();
+    final proposed = (proposedTitle ?? '').trim();
+    final primarySlot = conflictInfo.suggestedSlots.isNotEmpty
+        ? conflictInfo.suggestedSlots.first
+        : null;
+    final extraSlots = conflictInfo.suggestedSlots.length > 1
+        ? conflictInfo.suggestedSlots.sublist(1)
+        : const <String>[];
+
+    final cardBg = colors.isDark
+        ? AppColors.favoriteGold.withValues(alpha: 0.14)
+        : const Color(0xFFFFFBEB);
+    final borderCol = AppColors.favoriteGold.withValues(alpha: colors.isDark ? 0.65 : 0.85);
+    final headerCol = colors.isDark ? const Color(0xFFFDE68A) : const Color(0xFFB45309);
+    final bodyCol = colors.isDark ? colors.text : const Color(0xFF78350F);
+
+    final summaryText = [
+      if (proposed.isNotEmpty) '“$proposed” overlaps with “$conflictTitle”' else 'Overlaps with “$conflictTitle”',
+      if (rangeLabel.isNotEmpty) '($rangeLabel)',
+      if (source.isNotEmpty) '• $source',
+    ].join(' ');
 
     return Container(
-      margin: const EdgeInsets.only(top: 10),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+      padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF8E1),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFFFB300)),
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderCol, width: 1.2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.event_busy_rounded, color: Color(0xFFE65100), size: 18),
-              SizedBox(width: 6),
+              Icon(Icons.warning_amber_rounded, color: headerCol, size: 19),
+              const SizedBox(width: 7),
               Expanded(
                 child: Text(
-                  'Calendar Conflict Detected',
-                  style: TextStyle(
-                    fontSize: 12.5,
+                  'Scheduling Conflict Detected',
+                  style: AppFonts.poppins(
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFFBF360C),
+                    color: headerCol,
                   ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryRed.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.mic_rounded, size: 11, color: AppColors.primaryRed),
+                    const SizedBox(width: 3),
+                    Text(
+                      'Voice / Tap',
+                      style: AppFonts.poppins(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primaryRed,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 6),
           Text(
-            rangeLabel.isNotEmpty
-                ? 'Overlaps with "$conflictTitle" ($rangeLabel)'
-                : 'Overlaps with "$conflictTitle"',
-            style: const TextStyle(
+            '$summaryText. Reply by voice or pick an option:',
+            style: AppFonts.poppins(
               fontSize: 12,
-              color: Color(0xFF5D4037),
+              color: bodyCol,
+              height: 1.35,
               fontWeight: FontWeight.w500,
             ),
           ),
-          if (conflictInfo.suggestedSlots.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            const Text(
-              'Pick a free suggested slot:',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF4E342E),
+          const SizedBox(height: 10),
+
+          // Primary row: Move <first open slot> + Keep Both
+          Row(
+            children: [
+              if (primarySlot != null) ...[
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.primaryRed,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: isBusy ? null : () => onPickSlot(primarySlot),
+                    icon: const Icon(Icons.schedule_rounded, size: 15),
+                    label: Text(
+                      'Move ${_formatSlotLabel(primarySlot)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: FilledButton.tonal(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colors.card,
+                    foregroundColor: headerCol,
+                    side: BorderSide(color: borderCol),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: isBusy ? null : onOverrideAnyway,
+                  child: Text(
+                    'Keep Both',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
+            ],
+          ),
+
+          // Extra suggested slots if available
+          if (extraSlots.isNotEmpty) ...[
+            const SizedBox(height: 8),
             Wrap(
               spacing: 6,
               runSpacing: 6,
-              children: conflictInfo.suggestedSlots.map((slotIso) {
+              children: extraSlots.map((slotIso) {
                 return ActionChip(
-                  avatar: const Icon(Icons.schedule, size: 14, color: AppColors.primaryRed),
+                  avatar: const Icon(Icons.schedule_rounded, size: 13, color: AppColors.primaryRed),
                   label: Text(
-                    _formatSlotLabel(slotIso),
-                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                    'Move ${_formatSlotLabel(slotIso)}',
+                    style: AppFonts.poppins(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: colors.text,
+                    ),
                   ),
-                  backgroundColor: Colors.white,
-                  side: BorderSide(color: AppColors.primaryRed.withValues(alpha: 0.45)),
+                  backgroundColor: colors.card,
+                  side: BorderSide(color: colors.border),
                   onPressed: isBusy ? null : () => onPickSlot(slotIso),
                 );
               }).toList(),
             ),
           ],
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFBF360C),
-                    side: const BorderSide(color: Color(0xFFEF6C00)),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
-                  ),
-                  onPressed: isBusy ? null : onOverrideAnyway,
-                  child: const Text('Override Anyway'),
-                ),
+
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.muted,
+                side: BorderSide(color: colors.border),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              const SizedBox(width: 8),
-              TextButton(
-                style: TextButton.styleFrom(
-                  foregroundColor: Colors.grey.shade700,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  textStyle: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
-                ),
-                onPressed: isBusy ? null : onCancel,
-                child: const Text('Cancel'),
+              onPressed: isBusy ? null : onCancel,
+              child: Text(
+                'Cancel New Event',
+                style: AppFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600),
               ),
-            ],
+            ),
           ),
         ],
       ),

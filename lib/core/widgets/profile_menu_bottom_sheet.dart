@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
 import 'package:smartcard_flutter/core/widgets/smart_media_image.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
+import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/ai_hub_screen.dart';
 import 'package:smartcard_flutter/features/login_screen/presentation/view/login_screen.dart';
 import 'package:smartcard_flutter/features/profile_screen/presentation/view/profile_screen.dart';
 import 'package:smartcard_flutter/features/subscription_screen/presentation/view/subscription_screen.dart';
@@ -346,6 +347,79 @@ class _ProfileMenuBottomSheetState extends ConsumerState<ProfileMenuBottomSheet>
                           ),
 
 
+
+                          const SizedBox(height: 12),
+
+                          // ── AI Assistant & Schedule Quick Access Card ────────────
+                          Material(
+                            color: colors.card,
+                            borderRadius: BorderRadius.circular(16),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(16),
+                              onTap: () {
+                                Navigator.pop(context);
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(builder: (_) => const AiHubScreen()),
+                                );
+                              },
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: AppColors.primaryRed.withValues(alpha: 0.4),
+                                    width: 1.2,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 38,
+                                      height: 38,
+                                      decoration: BoxDecoration(
+                                        gradient: AppColors.primaryGradient,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: const Icon(
+                                        Icons.auto_awesome_rounded,
+                                        color: Colors.white,
+                                        size: 20,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'AI Assistant & Schedule',
+                                            style: AppFonts.poppins(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: colors.text,
+                                            ),
+                                          ),
+                                          Text(
+                                            'Voice secretary, meetings, todos & briefings',
+                                            style: AppFonts.poppins(
+                                              fontSize: 11,
+                                              color: colors.muted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const Icon(
+                                      Icons.arrow_forward_ios_rounded,
+                                      size: 15,
+                                      color: AppColors.primaryRed,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
 
                           const SizedBox(height: 16),
 

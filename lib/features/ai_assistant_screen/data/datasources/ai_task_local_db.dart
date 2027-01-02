@@ -1,11 +1,12 @@
 import 'dart:convert';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+import 'package:smartcard_flutter/features/ai_assistant_screen/data/models/ai_history_entry_model.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/data/models/ai_task_model.dart';
 
 class PendingAiSyncOp {
   final int id;
-  final String opType; // UPDATE_STATUS | DELETE | UPSERT
+  final String opType; // UPDATE_STATUS | UPDATE | DELETE | UPSERT
   final int? serverId;
   final Map<String, dynamic> payload;
 
@@ -30,7 +31,7 @@ class AiTaskLocalDb {
     final fullPath = p.join(dbPath, 'scard_ai_assistant.db');
     _db = await openDatabase(
       fullPath,
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE ai_tasks_cache (
@@ -50,6 +51,14 @@ class AiTaskLocalDb {
             created_at TEXT NOT NULL
           )
         ''');
+        await db.execute('''
+          CREATE TABLE ai_history_cache (
+            entry_id INTEGER PRIMARY KEY,
+            action TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+          )
+        ''');
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -63,6 +72,16 @@ class AiTaskLocalDb {
             )
           ''');
         }
+        if (oldVersion < 3) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS ai_history_cache (
+              entry_id INTEGER PRIMARY KEY,
+              action TEXT NOT NULL,
+              payload_json TEXT NOT NULL,
+              created_at TEXT NOT NULL
+            )
+          ''');
+        }
       },
     );
     return _db!;
@@ -71,10 +90,13 @@ class AiTaskLocalDb {
   Future<void> replaceAllTasks(List<AiTaskModel> tasks) async {
     final db = await _getDb();
     await db.transaction((txn) async {
-      await txn.delete('ai_tasks_cache');
+      final batch = txn.batch();
+      batch.delete('ai_tasks_cache');
       for (final t in tasks) {
-        final key = t.id != null ? 'srv_${t.id}' : (t.clientUuid ?? 'loc_${DateTime.now().microsecondsSinceEpoch}');
-        await txn.insert(
+        final key = t.id != null
+            ? 'srv_${t.id}'
+            : (t.clientUuid ?? 'loc_${DateTime.now().microsecondsSinceEpoch}');
+        batch.insert(
           'ai_tasks_cache',
           {
             'local_key': key,
@@ -86,6 +108,7 @@ class AiTaskLocalDb {
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
       }
+      await batch.commit(noResult: true);
     });
   }
 
@@ -95,6 +118,42 @@ class AiTaskLocalDb {
       final rows = await db.query('ai_tasks_cache', orderBy: 'updated_at DESC');
       return rows
           .map((r) => AiTaskModel.fromJson(jsonDecode(r['payload_json'] as String) as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> replaceAllHistory(List<AiHistoryEntryModel> entries) async {
+    try {
+      final db = await _getDb();
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        batch.delete('ai_history_cache');
+        for (final entry in entries) {
+          batch.insert(
+            'ai_history_cache',
+            {
+              'entry_id': entry.id,
+              'action': entry.normalizedAction,
+              'payload_json': jsonEncode(entry.toJson()),
+              'created_at': (entry.createdAt ?? DateTime.now()).toUtc().toIso8601String(),
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await batch.commit(noResult: true);
+      });
+    } catch (_) {}
+  }
+
+  Future<List<AiHistoryEntryModel>> loadCachedHistory() async {
+    try {
+      final db = await _getDb();
+      final rows = await db.query('ai_history_cache', orderBy: 'created_at DESC');
+      return rows
+          .map((r) => AiHistoryEntryModel.fromJson(
+              jsonDecode(r['payload_json'] as String) as Map<String, dynamic>))
           .toList();
     } catch (_) {
       return const [];

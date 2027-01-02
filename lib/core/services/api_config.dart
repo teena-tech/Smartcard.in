@@ -218,9 +218,13 @@ class ApiConfig {
   static const String aiLanguages = '/api/v1/ai/languages';
   static const String aiAssistantTurn = '/api/v1/ai/assistant/turn';
   static const String aiAssistantBriefing = '/api/v1/ai/assistant/briefing';
+  static const String aiAssistantConflictPrompt = '/api/v1/ai/assistant/conflict-prompt';
+  static const String aiAssistantCallAlertScript = '/api/v1/ai/assistant/call-alert-script';
   static const String aiTasks = '/api/v1/ai/tasks';
   static String aiTask(int taskId) => '/api/v1/ai/tasks/$taskId';
+  static String aiTaskReopen(int taskId) => '/api/v1/ai/tasks/$taskId/reopen';
   static String aiTaskHistory(int taskId) => '/api/v1/ai/tasks/$taskId/history';
+  static const String aiHistory = '/api/v1/ai/history';
   static const String aiPreferences = '/api/v1/ai/preferences';
 
   // -------------------------------------------------------------------------

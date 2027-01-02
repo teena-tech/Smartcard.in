@@ -40,6 +40,7 @@ class AiConflictInfo {
   final String? conflictingTitle;
   final String? conflictingStartIso;
   final String? conflictingEndIso;
+  final String? sourceLabel;
   final List<String> suggestedSlots;
 
   const AiConflictInfo({
@@ -47,6 +48,7 @@ class AiConflictInfo {
     this.conflictingTitle,
     this.conflictingStartIso,
     this.conflictingEndIso,
+    this.sourceLabel,
     this.suggestedSlots = const [],
   });
 
@@ -57,9 +59,20 @@ class AiConflictInfo {
       conflictingTitle: json['conflicting_title']?.toString(),
       conflictingStartIso: json['conflicting_start_iso']?.toString(),
       conflictingEndIso: json['conflicting_end_iso']?.toString(),
+      sourceLabel: json['source_label']?.toString(),
       suggestedSlots: slots is List ? slots.map((e) => e.toString()).toList() : const [],
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'has_conflict': hasConflict,
+        if (conflictingTitle != null) 'conflicting_title': conflictingTitle,
+        if (conflictingStartIso != null) 'conflicting_start_iso': conflictingStartIso,
+        if (conflictingEndIso != null) 'conflicting_end_iso': conflictingEndIso,
+        if (sourceLabel != null) 'source_label': sourceLabel,
+        'suggested_slots': suggestedSlots,
+        if (suggestedSlots.isNotEmpty) 'suggested_start_iso': suggestedSlots.first,
+      };
 }
 
 class AiTurnResponseModel {
@@ -71,6 +84,7 @@ class AiTurnResponseModel {
   final bool canSkip;
   final List<String> quickReplies;
   final AiConflictInfo? conflictInfo;
+  final String conflictResolution;
   final AiSmartCardAction? smartCardAction;
   final bool confirmRequired;
   final bool readyToSave;
@@ -85,6 +99,7 @@ class AiTurnResponseModel {
     this.canSkip = false,
     this.quickReplies = const [],
     this.conflictInfo,
+    this.conflictResolution = 'NONE',
     this.smartCardAction,
     this.confirmRequired = false,
     this.readyToSave = false,
@@ -99,13 +114,14 @@ class AiTurnResponseModel {
       spokenReply: (json['spoken_reply'] ?? '').toString(),
       draft: json['draft'] is Map<String, dynamic>
           ? Map<String, dynamic>.from(json['draft'] as Map)
-          : null,
+          : (json['draft'] is Map ? Map<String, dynamic>.from(json['draft'] as Map) : null),
       missingField: json['missing_field']?.toString(),
       canSkip: json['can_skip'] == true,
       quickReplies: qr is List ? qr.map((e) => e.toString()).toList() : const [],
       conflictInfo: json['conflict_info'] is Map
           ? AiConflictInfo.fromJson(Map<String, dynamic>.from(json['conflict_info'] as Map))
           : null,
+      conflictResolution: (json['conflict_resolution'] ?? 'NONE').toString(),
       smartCardAction: json['smartcard_action'] is Map
           ? AiSmartCardAction.fromJson(Map<String, dynamic>.from(json['smartcard_action'] as Map))
           : null,

@@ -12,6 +12,7 @@ import android.provider.ContactsContract.RawContacts
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import com.antz_media_solutions.SmartCards.reminder.SmartCardReminderScheduler
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 
@@ -19,6 +20,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val NATIVE_CONTACTS_CHANNEL = "com.smartcard/native_contacts_helper"
         private const val APP_SIGNATURE_CHANNEL = "com.smartcard/app_signature"
+        private const val CALL_ALERTS_CHANNEL = "com.smartcard/call_alerts"
         private val THIRD_PARTY_SYNC_ACCOUNTS = setOf(
             "com.whatsapp",
             "org.telegram.messenger",
@@ -63,6 +65,92 @@ class MainActivity : FlutterActivity() {
                     result.success(readSigningCertSha1())
                 } else {
                     result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CALL_ALERTS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "scheduleTaskCallAlert" -> {
+                        val taskId = (call.argument<Number>("taskId"))?.toInt() ?: -1
+                        val title = call.argument<String>("title") ?: "Upcoming Reminder"
+                        val timeLabel = call.argument<String>("timeLabel") ?: "Now"
+                        val triggerAtMillis = (call.argument<Number>("triggerAtMillis"))?.toLong() ?: 0L
+                        val script = call.argument<String>("script") ?: "SmartCard AI reminder for $title."
+                        val languageCode = call.argument<String>("languageCode") ?: "en-IN"
+                        val speechRate = (call.argument<Number>("speechRate"))?.toFloat() ?: 1.0f
+                        val nagIfIncomplete = call.argument<Boolean>("nagIfIncomplete") ?: false
+                        val nagIntervalMinutes = (call.argument<Number>("nagIntervalMinutes"))?.toInt() ?: 15
+
+                        val ok = SmartCardReminderScheduler.scheduleTaskCallAlert(
+                            context = applicationContext,
+                            taskId = taskId,
+                            title = title,
+                            timeLabel = timeLabel,
+                            triggerAtMillis = triggerAtMillis,
+                            script = script,
+                            languageCode = languageCode,
+                            speechRate = speechRate,
+                            nagIfIncomplete = nagIfIncomplete,
+                            nagIntervalMinutes = nagIntervalMinutes,
+                        )
+                        result.success(ok)
+                    }
+                    "cancelTaskCallAlert" -> {
+                        val taskId = (call.argument<Number>("taskId"))?.toInt() ?: -1
+                        SmartCardReminderScheduler.cancelTaskCallAlert(applicationContext, taskId)
+                        result.success(true)
+                    }
+                    "scheduleDailyBriefingCall" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        val hour = (call.argument<Number>("hour"))?.toInt() ?: 8
+                        val minute = (call.argument<Number>("minute"))?.toInt() ?: 30
+                        val script = call.argument<String>("script")
+                            ?: "Good morning! Your SmartCard AI daily voice briefing is ready."
+                        val languageCode = call.argument<String>("languageCode") ?: "en-IN"
+                        val speechRate = (call.argument<Number>("speechRate"))?.toFloat() ?: 1.0f
+
+                        val ok = SmartCardReminderScheduler.scheduleDailyBriefingCall(
+                            context = applicationContext,
+                            enabled = enabled,
+                            hour = hour,
+                            minute = minute,
+                            script = script,
+                            languageCode = languageCode,
+                            speechRate = speechRate,
+                        )
+                        result.success(ok)
+                    }
+                    "previewCallAlert" -> {
+                        val alertType = call.argument<String>("alertType")
+                            ?: SmartCardReminderScheduler.TYPE_DAILY_BRIEFING
+                        val taskId = (call.argument<Number>("taskId"))?.toInt() ?: -1
+                        val title = call.argument<String>("title") ?: "Daily Voice Briefing"
+                        val timeLabel = call.argument<String>("timeLabel") ?: "Now"
+                        val script = call.argument<String>("script")
+                            ?: "Hello! Your SmartCard AI voice briefing is ready."
+                        val languageCode = call.argument<String>("languageCode") ?: "en-IN"
+                        val speechRate = (call.argument<Number>("speechRate"))?.toFloat() ?: 1.0f
+
+                        SmartCardReminderScheduler.launchImmediateCallAlert(
+                            context = applicationContext,
+                            alertType = alertType,
+                            title = title,
+                            timeLabel = timeLabel,
+                            script = script,
+                            languageCode = languageCode,
+                            speechRate = speechRate,
+                            taskId = taskId,
+                        )
+                        result.success(true)
+                    }
+                    "canScheduleExactAlarms" -> {
+                        result.success(SmartCardReminderScheduler.canScheduleExactAlarms(applicationContext))
+                    }
+                    "openExactAlarmSettings" -> {
+                        result.success(SmartCardReminderScheduler.openExactAlarmSettings(applicationContext))
+                    }
+                    else -> result.notImplemented()
                 }
             }
     }

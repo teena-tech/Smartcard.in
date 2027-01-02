@@ -5,6 +5,7 @@ import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/di/avatar_sync_notifier.dart';
 import 'package:smartcard_flutter/features/home_screen/presentation/viewmodel/dashboard_viewmodel.dart';
 import 'package:smartcard_flutter/core/widgets/circular_profile_avatar.dart';
+import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/ai_hub_screen.dart';
 import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
 import 'package:smartcard_flutter/features/login_screen/presentation/viewmodel/auth_viewmodel.dart';
 import 'package:smartcard_flutter/features/profile_screen/presentation/viewmodel/profile_viewmodel.dart';
@@ -268,6 +269,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(builder: (context) => const SubscriptionScreen()),
+                );
+              },
+            ),
+
+            const SizedBox(height: 14),
+
+            // AI Assistant & Voice Settings Tile
+            _buildSettingItem(
+              context: context,
+              title: 'AI Assistant & Voice Settings',
+              subtitle: 'Configure voice language, daily briefing time, calendar & call alerts.',
+              icon: Icons.auto_awesome_rounded,
+              isDark: isDark,
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const AiHubScreen(initialTabIndex: 2),
+                  ),
                 );
               },
             ),

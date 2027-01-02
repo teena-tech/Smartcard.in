@@ -1,6 +1,7 @@
 import 'package:smartcard_flutter/core/services/api_config.dart';
 import 'package:smartcard_flutter/core/services/location_helper.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/ai_assistant_sheet.dart';
+import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/ai_hub_screen.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/services/reminder_notification_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smartcard_flutter/core/di/app_di.dart';
@@ -568,6 +569,16 @@ class _HomeDashboardBodyState extends ConsumerState<HomeDashboardBody> {
             label: 'Share',
             colors: colors,
             onTap: widget.onShareTap,
+          ),
+          _QuickActionCard(
+            icon: Icons.auto_awesome_rounded,
+            label: 'AI Secretary',
+            colors: colors,
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AiHubScreen()),
+              );
+            },
           ),
         ],
       ),

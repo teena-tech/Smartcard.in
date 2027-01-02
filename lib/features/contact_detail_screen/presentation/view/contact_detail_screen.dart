@@ -26,6 +26,7 @@ import 'package:smartcard_flutter/core/widgets/global_bottom_nav.dart';
 import 'package:smartcard_flutter/core/widgets/master_app_bar.dart';
 import 'package:smartcard_flutter/core/widgets/delete_confirm_dialog.dart';
 import 'package:smartcard_flutter/core/widgets/whatsapp_logo_icon.dart';
+import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/ai_assistant_sheet.dart';
 import 'package:smartcard_flutter/features/contact_detail_screen/presentation/view/widgets/quick_action_bar.dart';
 import 'package:smartcard_flutter/features/contact_detail_screen/presentation/view/widgets/contact_full_image_viewer.dart';
 import 'package:smartcard_flutter/core/services/contact_photo_resolver.dart';
@@ -1432,6 +1433,95 @@ class _ContactDetailScreenState extends ConsumerState<ContactDetailScreen> {
                               Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 4),
                                 child: QuickActionBar(contact: appContact),
+                              ),
+                              const SizedBox(height: 12),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                child: Material(
+                                  color: colors.card,
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: () {
+                                      final contactName = displayContact.name.trim().isNotEmpty
+                                          ? displayContact.name.trim()
+                                          : displayContact.phone.trim();
+                                      AiAssistantSheet.show(
+                                        context,
+                                        initialPrompt: 'Schedule a follow-up with $contactName',
+                                        initialDraft: {
+                                          'title': 'Follow up with $contactName',
+                                          'type': 'FIXED_EVENT',
+                                          'task_subtype': 'REMINDER',
+                                          'category': 'FOLLOW_UP',
+                                          'participants': [contactName],
+                                          if (int.tryParse(displayContact.id) != null)
+                                            'linked_contact_id': int.parse(displayContact.id),
+                                          if (int.tryParse(displayContact.matchedUserId ?? '') != null)
+                                            'linked_card_id': int.parse(displayContact.matchedUserId!),
+                                          'linked_contact_name': contactName,
+                                          if (displayContact.phone.trim().isNotEmpty)
+                                            'linked_contact_phone': displayContact.phone.trim(),
+                                        },
+                                      );
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color: AppColors.primaryRed.withValues(alpha: 0.45),
+                                          width: 1.2,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 32,
+                                            height: 32,
+                                            decoration: BoxDecoration(
+                                              color: colors.accentSoft,
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            child: const Icon(
+                                              Icons.auto_awesome_rounded,
+                                              color: AppColors.primaryRed,
+                                              size: 18,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  'Schedule Follow-up with AI',
+                                                  style: AppFonts.poppins(
+                                                    color: colors.text,
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  'Create a voice or timed reminder linked to this contact',
+                                                  style: AppFonts.poppins(
+                                                    color: colors.muted,
+                                                    fontSize: 11,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const Icon(
+                                            Icons.arrow_forward_ios_rounded,
+                                            size: 14,
+                                            color: AppColors.primaryRed,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
 
                               // ── Digital Corporate Business Card Layout (Section 2.3 BRD) ──
