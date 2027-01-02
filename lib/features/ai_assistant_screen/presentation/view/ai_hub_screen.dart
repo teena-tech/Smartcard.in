@@ -59,7 +59,7 @@ class _AiHubScreenState extends ConsumerState<AiHubScreen>
     return Scaffold(
       backgroundColor: colors.backgroundStart,
       appBar: MasterAppBar(
-        titleText: 'SmartCard AI Hub',
+        titleText: 'Bheem AI Hub',
         showBackButton: true,
         showProfile: true,
         extraActions: [

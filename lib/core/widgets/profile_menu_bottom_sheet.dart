@@ -393,7 +393,7 @@ class _ProfileMenuBottomSheetState extends ConsumerState<ProfileMenuBottomSheet>
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'AI Assistant & Schedule',
+                                            'Bheem AI & Schedule',
                                             style: AppFonts.poppins(
                                               fontSize: 13.5,
                                               fontWeight: FontWeight.w700,
@@ -401,7 +401,7 @@ class _ProfileMenuBottomSheetState extends ConsumerState<ProfileMenuBottomSheet>
                                             ),
                                           ),
                                           Text(
-                                            'Voice secretary, meetings, todos & briefings',
+                                            'Voice assistant, meetings, todos & briefings',
                                             style: AppFonts.poppins(
                                               fontSize: 11,
                                               color: colors.muted,

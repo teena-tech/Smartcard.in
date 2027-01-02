@@ -166,11 +166,11 @@ class SmartCardCallAlertActivity : Activity() {
 
         val badgeText = when (alertType) {
             SmartCardReminderScheduler.TYPE_DAILY_BRIEFING ->
-                "SMARTCARD AI  •  DAILY BRIEFING  •  $langLabel"
+                "BHEEM AI  •  DAILY BRIEFING  •  $langLabel"
             SmartCardReminderScheduler.TYPE_NAG_REMINDER ->
-                "SMARTCARD AI  •  FOLLOW-UP  •  $langLabel"
+                "BHEEM AI  •  FOLLOW-UP  •  $langLabel"
             else ->
-                "SMARTCARD AI  •  CALL ALERT  •  $langLabel"
+                "BHEEM AI  •  CALL ALERT  •  $langLabel"
         }
 
         val badgeView = TextView(this).apply {

@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:smartcard_flutter/core/constants/app_colors.dart';
 import 'package:smartcard_flutter/core/constants/app_fonts.dart';
+import 'package:smartcard_flutter/core/di/app_di.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/data/models/ai_language_model.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/data/models/ai_turn_response_model.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/ai_settings_screen.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/ai_tasks_dashboard_screen.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/widgets/acoustic_waveform_bar.dart';
+import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/widgets/ai_action_redirect_card.dart';
+import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/widgets/ai_confirmation_card.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/widgets/conflict_resolution_card.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/widgets/pending_draft_card.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/viewmodel/ai_assistant_viewmodel.dart';
-import 'package:smartcard_flutter/features/customize_theme_screen/presentation/viewmodel/theme_viewmodel.dart';
+import 'package:smartcard_flutter/features/ai_assistant_screen/services/ai_app_navigator.dart';
 
 class AiAssistantSheet extends ConsumerStatefulWidget {
   final VoidCallback? onShareCard;
@@ -123,71 +125,69 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
   }
 
   Future<void> _executeSmartCardAction(AiSmartCardAction action) async {
-    switch (action.type) {
-      case 'SHARE_CARD':
-        Navigator.of(context).pop();
-        widget.onShareCard?.call();
-        return;
-      case 'OPEN_QR':
-        Navigator.of(context).pop();
-        widget.onOpenQr?.call();
-        return;
-      case 'SEARCH_NEARBY_DIRECTORY':
-        final query = (action.searchQuery ?? '').trim();
-        final loc = action.locationQuery?.trim();
-        Navigator.of(context).pop();
-        if (query.isNotEmpty) {
-          widget.onSearchNearbyDirectory?.call(
-            query,
-            (loc != null && loc.isNotEmpty) ? loc : null,
-          );
-        }
-        return;
-      case 'VIEW_CARD_STATS':
-        Navigator.of(context).pop();
-        widget.onViewCardStats?.call();
-        return;
-      case 'CALL_CONTACT':
-        if ((action.phone ?? '').trim().isNotEmpty) {
-          final uri = Uri(scheme: 'tel', path: action.phone!.trim());
-          await launchUrl(uri);
-        }
-        return;
-      case 'WHATSAPP_CONTACT':
-        if ((action.phone ?? '').trim().isNotEmpty) {
-          final digits = action.phone!.replaceAll(RegExp(r'\D'), '');
-          final uri = Uri.parse('https://wa.me/$digits');
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
-        }
-        return;
-      default:
-        return;
-    }
+    await AiAppNavigator.execute(
+      context,
+      ref,
+      action,
+      popSheetFirst: true,
+      onShareCard: widget.onShareCard,
+      onOpenQr: widget.onOpenQr,
+      onSearchNearbyDirectory: widget.onSearchNearbyDirectory,
+      onViewCardStats: widget.onViewCardStats,
+    );
   }
 
-  IconData _iconForSmartCardAction(String type) {
-    switch (type) {
-      case 'SEARCH_NEARBY_DIRECTORY':
-        return Icons.location_searching_rounded;
-      case 'VIEW_CARD_STATS':
-        return Icons.bar_chart_rounded;
-      case 'SHARE_CARD':
-        return Icons.share_rounded;
-      case 'OPEN_QR':
-        return Icons.qr_code_rounded;
-      case 'CALL_CONTACT':
-        return Icons.call_rounded;
-      case 'WHATSAPP_CONTACT':
-        return Icons.chat_rounded;
-      default:
-        return Icons.flash_on_rounded;
+  Future<void> _refreshSmartCardAppState(List<String> scopes) async {
+    final normalized = scopes.map((s) => s.toLowerCase()).toSet();
+    final user = ref.read(authViewModelProvider.notifier).currentUser;
+    final userId = (user?.id ?? '').trim();
+    final futures = <Future<void>>[];
+
+    if (userId.isNotEmpty &&
+        (normalized.contains('cards') ||
+            normalized.contains('theme') ||
+            normalized.contains('directory'))) {
+      futures.add(
+        ref.read(cardViewModelProvider.notifier).fetchCards(
+              userId,
+              fallbackName: user?.displayName,
+              fallbackPhone: user?.phone ?? '',
+              fallbackEmail: user?.email,
+            ),
+      );
+      ref.read(dashboardViewModelProvider.notifier).refresh();
+    }
+    if (userId.isNotEmpty && normalized.contains('profile')) {
+      futures.add(ref.read(profileViewModelProvider.notifier).loadProfile(userId));
+    }
+    if (normalized.contains('contacts')) {
+      futures.add(ref.read(contactViewModelProvider.notifier).loadContactsFromBackend());
+      futures.add(ref.read(groupNotifierProvider.notifier).loadGroups());
+    }
+    if (futures.isNotEmpty) {
+      await Future.wait(futures.map((f) => f.catchError((_) {})));
+    }
+    if (mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.callGreen,
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            'SmartCard updated & synced live!',
+            style: AppFonts.poppins(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12.5),
+          ),
+        ),
+      );
     }
   }
 
   String _statusSubtitle(AiAssistantState state, AiLanguageOption activeLang) {
     if (state.isListening) return 'Listening in ${activeLang.nativeName}…';
-    if (state.isSending) return 'Analyzing details…';
+    if (state.isSending || state.isConfirmingAction) return 'Analyzing details…';
     if (state.isSpeaking) return 'Speaking in ${activeLang.nativeName}…';
+    if (state.pendingConfirmation != null) {
+      return 'Review changes & tap Confirm to save';
+    }
     if (state.activeConflict?.hasConflict == true) {
       return 'Conflict detected • Say a time or pick below';
     }
@@ -210,6 +210,9 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
     ref.listen<AiAssistantState>(aiAssistantViewModelProvider, (prev, next) {
       if ((prev?.messages.length ?? 0) != next.messages.length) {
         _scrollToBottom();
+      }
+      if ((prev?.refreshNonce ?? 0) != next.refreshNonce && next.refreshNonce > 0) {
+        _refreshSmartCardAppState(next.lastRefreshScopes);
       }
     });
 
@@ -239,8 +242,25 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
             // 2. Horizontal 10-Language Quick Switcher Strip
             _buildLanguageStrip(state, vm, colors, activeLang),
 
-            // 3. Active Conflict Resolution Card (Pinned — Voice + Tap controls)
-            if (state.activeConflict?.hasConflict == true)
+            // 3. Before -> After Data Mutation Confirmation Preview Card (ZERO silent DB writes)
+            if (state.pendingConfirmation != null)
+              AiConfirmationCard(
+                confirmation: state.pendingConfirmation!,
+                colors: colors,
+                isBusy: state.isConfirmingAction,
+                onConfirm: () => vm.confirmPendingAction('CONFIRM'),
+                onCancel: () => vm.confirmPendingAction('CANCEL'),
+                onEditManually: state.pendingConfirmation!.fallbackAction != null
+                    ? () {
+                        final fallback = state.pendingConfirmation!.fallbackAction!;
+                        vm.clearPendingConfirmation();
+                        _executeSmartCardAction(fallback);
+                      }
+                    : null,
+              ),
+
+            // 4. Active Conflict Resolution Card (Pinned — Voice + Tap controls)
+            if (state.pendingConfirmation == null && state.activeConflict?.hasConflict == true)
               ConflictResolutionCard(
                 conflictInfo: state.activeConflict!,
                 proposedTitle: state.pendingDraft?['title']?.toString(),
@@ -251,8 +271,10 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
                 onCancel: () => vm.cancelPendingDraft(),
               ),
 
-            // 4. Live Executive Pending Draft Preview Card (when capturing multi-turn details)
-            if (state.pendingDraft != null && state.activeConflict?.hasConflict != true)
+            // 5. Live Executive Pending Draft Preview Card (when capturing multi-turn details)
+            if (state.pendingConfirmation == null &&
+                state.pendingDraft != null &&
+                state.activeConflict?.hasConflict != true)
               PendingDraftCard(
                 draft: state.pendingDraft!,
                 missingField: state.missingField,
@@ -363,7 +385,7 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
                       children: [
                         Flexible(
                           child: Text(
-                            'SmartCard AI',
+                            'Bheem AI',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppFonts.poppins(
@@ -729,23 +751,17 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
                     ),
                   ),
                 ],
-                if (msg.smartCardAction != null && msg.smartCardAction!.type != 'NONE') ...[
-                  const SizedBox(height: 8),
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.primaryRed,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                if (msg.effectiveActionButtons.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  ...msg.effectiveActionButtons.map(
+                    (act) => Padding(
+                      padding: const EdgeInsets.only(bottom: 7),
+                      child: AiActionRedirectCard(
+                        action: act,
+                        colors: colors,
+                        onTap: () => _executeSmartCardAction(act),
                       ),
                     ),
-                    icon: Icon(_iconForSmartCardAction(msg.smartCardAction!.type), size: 15),
-                    label: Text(
-                      msg.smartCardAction!.label ?? msg.smartCardAction!.type,
-                      style: AppFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600),
-                    ),
-                    onPressed: () => _executeSmartCardAction(msg.smartCardAction!),
                   ),
                 ],
               ],
@@ -844,7 +860,7 @@ class _AiAssistantSheetState extends ConsumerState<AiAssistantSheet> {
                 ),
                 const SizedBox(width: 10),
                 Text(
-                  'SmartCard AI is analyzing…',
+                  'Bheem AI is analyzing…',
                   style: AppFonts.poppins(
                     color: colors.text,
                     fontSize: 13,

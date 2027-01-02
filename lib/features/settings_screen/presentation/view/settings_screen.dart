@@ -275,11 +275,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
             const SizedBox(height: 14),
 
-            // AI Assistant & Voice Settings Tile
+            // Bheem AI & Voice Settings Tile
             _buildSettingItem(
               context: context,
-              title: 'AI Assistant & Voice Settings',
-              subtitle: 'Configure voice language, daily briefing time, calendar & call alerts.',
+              title: 'Bheem AI & Voice Settings',
+              subtitle: 'Configure Bheem voice language, daily briefing time, calendar & call alerts.',
               icon: Icons.auto_awesome_rounded,
               isDark: isDark,
               onTap: () {

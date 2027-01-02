@@ -146,6 +146,37 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
     });
   }
 
+  void _applyAiRequestedContactsTab(
+    String tab,
+    ContactNotifier contactNotifier,
+    ContactViewModel contactViewModel,
+  ) {
+    final normalized = tab.trim().toLowerCase();
+    if (normalized == 'smart_cards' || normalized == 'smart_card') {
+      contactNotifier.setFilter(ContactFilter.all);
+      setState(() => _selectedTabIndex = 1);
+      contactViewModel.setActiveFilter('Matched');
+      contactViewModel.loadContactsFromBackend();
+      return;
+    }
+    if (normalized == 'scans' || normalized == 'scanned') {
+      contactNotifier.setFilter(ContactFilter.all);
+      setState(() => _selectedTabIndex = 2);
+      contactViewModel.setActiveFilter('Scanned');
+      contactViewModel.loadContactsFromBackend();
+      return;
+    }
+    if (normalized == 'favorites' || normalized == 'favourites') {
+      setState(() => _selectedTabIndex = 0);
+      contactNotifier.setFilter(ContactFilter.favorites);
+      contactViewModel.setActiveFilter('Favorites');
+      return;
+    }
+    setState(() => _selectedTabIndex = 0);
+    contactNotifier.setFilter(ContactFilter.all);
+    contactViewModel.setActiveFilter('All');
+  }
+
   /// Check permission state only when Contacts tab (index 4) is active.
   /// Uses native Android OS permission request directly (NO custom dialog popup).
   void _checkAndRequestContactPermissionIfActive() {
@@ -425,6 +456,14 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> with WidgetsBin
     final dashboardViewModel = ref.watch(dashboardViewModelProvider);
     if (dashboardViewModel.currentIndex == 4 && !_hasCheckedPermissionOnActive) {
       _checkAndRequestContactPermissionIfActive();
+    }
+    final requestedTab = dashboardViewModel.requestedContactsTab;
+    if (dashboardViewModel.currentIndex == 4 && requestedTab != null && requestedTab.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.read(dashboardViewModelProvider.notifier).clearRequestedContactsTab();
+        _applyAiRequestedContactsTab(requestedTab, contactNotifier, contactViewModel);
+      });
     }
 
     final grouped = contactNotifier.groupedContacts;

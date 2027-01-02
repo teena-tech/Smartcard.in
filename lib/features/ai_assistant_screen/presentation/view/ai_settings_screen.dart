@@ -19,7 +19,7 @@ class AiSettingsScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: colors.backgroundStart,
       appBar: const MasterAppBar(
-        titleText: 'AI Voice & Settings',
+        titleText: 'Bheem AI Settings',
         showBackButton: true,
         showProfile: false,
       ),
@@ -107,10 +107,72 @@ class _AiSettingsBodyState extends ConsumerState<AiSettingsBody> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
       children: [
+        // 0. Bheem AI Access Badge (Unlimited Daily Turns)
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: colors.card,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: AppColors.primaryRed.withValues(alpha: colors.isDark ? 0.55 : 0.3),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  gradient: AppColors.primaryGradient,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Bheem AI Assistant',
+                      style: AppFonts.poppins(
+                        color: colors.text,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      'All 10 Indian languages • Unlimited daily access',
+                      style: AppFonts.poppins(color: colors.muted, fontSize: 11.5),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.callGreen.withValues(alpha: colors.isDark ? 0.22 : 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: AppColors.callGreen.withValues(alpha: 0.5)),
+                ),
+                child: Text(
+                  'Unlimited',
+                  style: AppFonts.poppins(
+                    color: AppColors.callGreen,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+
         // 1. Voice Language Picker (10 Indian Languages)
         _SectionCard(
-          title: 'Assistant Language',
-          subtitle: 'Voice recognition, AI replies & daily briefing language',
+          title: 'Bheem Voice Language',
+          subtitle: 'Voice recognition, Bheem replies & daily briefing language',
           colors: colors,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

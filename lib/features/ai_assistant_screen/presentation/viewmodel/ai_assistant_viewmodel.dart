@@ -26,6 +26,10 @@ class AiAssistantState {
   final String? missingField;
   final bool canSkipDraft;
   final AiConflictInfo? activeConflict;
+  final AiPendingConfirmationModel? pendingConfirmation;
+  final bool isConfirmingAction;
+  final List<String> lastRefreshScopes;
+  final int refreshNonce;
   final int? conversationId;
   final bool isSending;
   final bool isLoadingTasks;
@@ -52,6 +56,10 @@ class AiAssistantState {
     this.missingField,
     this.canSkipDraft = false,
     this.activeConflict,
+    this.pendingConfirmation,
+    this.isConfirmingAction = false,
+    this.lastRefreshScopes = const [],
+    this.refreshNonce = 0,
     this.conversationId,
     this.isSending = false,
     this.isLoadingTasks = false,
@@ -82,6 +90,11 @@ class AiAssistantState {
     bool? canSkipDraft,
     AiConflictInfo? activeConflict,
     bool clearActiveConflict = false,
+    AiPendingConfirmationModel? pendingConfirmation,
+    bool clearPendingConfirmation = false,
+    bool? isConfirmingAction,
+    List<String>? lastRefreshScopes,
+    int? refreshNonce,
     int? conversationId,
     bool? isSending,
     bool? isLoadingTasks,
@@ -109,6 +122,12 @@ class AiAssistantState {
       missingField: clearMissingField ? null : (missingField ?? this.missingField),
       canSkipDraft: clearPendingDraft ? false : (canSkipDraft ?? this.canSkipDraft),
       activeConflict: clearActiveConflict ? null : (activeConflict ?? this.activeConflict),
+      pendingConfirmation: clearPendingConfirmation
+          ? null
+          : (pendingConfirmation ?? this.pendingConfirmation),
+      isConfirmingAction: isConfirmingAction ?? this.isConfirmingAction,
+      lastRefreshScopes: lastRefreshScopes ?? this.lastRefreshScopes,
+      refreshNonce: refreshNonce ?? this.refreshNonce,
       conversationId: conversationId ?? this.conversationId,
       isSending: isSending ?? this.isSending,
       isLoadingTasks: isLoadingTasks ?? this.isLoadingTasks,
@@ -648,6 +667,7 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
         pendingDraft: effectiveDraft,
         activeConflict: activeConflictJson,
         pendingEventTitle: pendingTitle,
+        pendingConfirmationToken: state.pendingConfirmation?.confirmationToken,
         calendarBusySlots: busySlots,
         externalCalendarEvents: busySlots,
       );
@@ -727,6 +747,7 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
         text: spokenText,
         timestamp: DateTime.now(),
         smartCardAction: response.smartCardAction,
+        actionButtons: response.actionButtons,
         conflictInfo: hasNewConflict ? response.conflictInfo : null,
         savedTask: syncedSavedTask,
       );
@@ -746,7 +767,19 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
       final shouldClearDraft =
           response.draft == null ||
           response.savedTask != null ||
-          response.conflictResolution == 'CANCEL';
+          response.conflictResolution == 'CANCEL' ||
+          response.pendingConfirmation != null;
+
+      final voiceConfirmedData =
+          response.action == 'DATA_UPDATE_CONFIRMED' ||
+          response.confirmedAction?.isConfirmed == true;
+      final voiceCancelledData = response.action == 'DATA_UPDATE_CANCELLED';
+      final nextRefreshScopes = voiceConfirmedData
+          ? (response.refreshScopes.isNotEmpty
+              ? response.refreshScopes
+              : (response.confirmedAction?.refreshScopes ?? const ['cards', 'profile']))
+          : state.lastRefreshScopes;
+      final nextRefreshNonce = voiceConfirmedData ? state.refreshNonce + 1 : state.refreshNonce;
 
       state = state.copyWith(
         messages: [...state.messages, assistantMsg],
@@ -759,15 +792,25 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
         canSkipDraft: shouldClearDraft ? false : response.canSkip,
         activeConflict: hasNewConflict ? response.conflictInfo : null,
         clearActiveConflict: !hasNewConflict,
+        pendingConfirmation: response.pendingConfirmation,
+        clearPendingConfirmation:
+            response.pendingConfirmation == null &&
+            (voiceConfirmedData || voiceCancelledData || state.pendingConfirmation != null),
+        lastRefreshScopes: nextRefreshScopes,
+        refreshNonce: nextRefreshNonce,
         quickReplies: response.quickReplies,
         isSending: false,
       );
+
+      final hasCardStatsAction =
+          response.smartCardAction?.type == 'VIEW_CARD_STATS' ||
+          response.actionButtons.any((a) => a.type == 'VIEW_CARD_STATS');
 
       final shouldSpeak =
           inputMode == 'voice' ||
           speakReplyOverride ||
           hasNewConflict ||
-          response.smartCardAction?.type == 'VIEW_CARD_STATS';
+          hasCardStatsAction;
 
       if (shouldSpeak && assistantMsg.text.isNotEmpty) {
         await _voice.speak(
@@ -798,6 +841,58 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
         ],
       );
     }
+  }
+
+  Future<AiConfirmActionResult?> confirmPendingAction(String decision) async {
+    final pending = state.pendingConfirmation;
+    if (pending == null || state.isConfirmingAction) return null;
+
+    state = state.copyWith(isConfirmingAction: true, clearError: true);
+    try {
+      final result = await _api.confirmDataAction(
+        confirmationToken: pending.confirmationToken,
+        decision: decision,
+        languageCode: state.preferences.preferredLanguage,
+      );
+      final reply = result.spokenReply.trim().isNotEmpty
+          ? result.spokenReply.trim()
+          : (result.isConfirmed ? 'Changes saved to your SmartCard.' : 'Cancelled.');
+
+      state = state.copyWith(
+        isConfirmingAction: false,
+        clearPendingConfirmation: true,
+        quickReplies: const [],
+        lastRefreshScopes: result.isConfirmed
+            ? (result.refreshScopes.isNotEmpty ? result.refreshScopes : pending.refreshScopes)
+            : state.lastRefreshScopes,
+        refreshNonce: result.isConfirmed ? state.refreshNonce + 1 : state.refreshNonce,
+        messages: [
+          ...state.messages,
+          AiChatMessage(isUser: false, text: reply, timestamp: DateTime.now()),
+        ],
+      );
+
+      unawaited(
+        _voice.speak(
+          text: reply,
+          languageCode: state.preferences.preferredLanguage,
+          speechRate: state.preferences.speechRate,
+        ),
+      );
+      return result;
+    } catch (e) {
+      final msg = DioClient.getErrorMessage(e, 'Could not complete confirmation.');
+      state = state.copyWith(
+        isConfirmingAction: false,
+        clearPendingConfirmation: true,
+        errorMessage: msg,
+      );
+      return null;
+    }
+  }
+
+  void clearPendingConfirmation() {
+    state = state.copyWith(clearPendingConfirmation: true);
   }
 
   Future<void> savePendingDraftNow() async {

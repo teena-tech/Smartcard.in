@@ -217,6 +217,8 @@ class ApiConfig {
   // AI Personal Assistant
   static const String aiLanguages = '/api/v1/ai/languages';
   static const String aiAssistantTurn = '/api/v1/ai/assistant/turn';
+  static const String aiAssistantConfirmAction = '/api/v1/ai/assistant/confirm-action';
+  static const String aiActionAudits = '/api/v1/ai/action-audits';
   static const String aiAssistantBriefing = '/api/v1/ai/assistant/briefing';
   static const String aiAssistantConflictPrompt = '/api/v1/ai/assistant/conflict-prompt';
   static const String aiAssistantCallAlertScript = '/api/v1/ai/assistant/call-alert-script';

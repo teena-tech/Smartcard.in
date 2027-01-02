@@ -98,6 +98,8 @@ class ContactFormScreen extends ConsumerStatefulWidget {
   final ScannedContactModel? existingContact;
   final String? cardImagePath;
   final String? heroTag;
+  final String? initialName;
+  final String? initialPhone;
 
   const ContactFormScreen({
     super.key,
@@ -106,6 +108,8 @@ class ContactFormScreen extends ConsumerStatefulWidget {
     this.existingContact,
     this.cardImagePath,
     this.heroTag,
+    this.initialName,
+    this.initialPhone,
   });
 
   @override
@@ -202,6 +206,10 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
         initialLast = c.familyName ?? (c.displayName.split(' ').length > 1 ? c.displayName.split(' ').sublist(1).join(' ') : '');
       } else if (sc != null) {
         final nameParts = sc.name.trim().split(RegExp(r'\s+'));
+        initialFirst = nameParts.isNotEmpty ? nameParts.first : '';
+        initialLast = nameParts.length > 1 ? nameParts.sublist(1).join(' ') : '';
+      } else if ((widget.initialName ?? '').trim().isNotEmpty) {
+        final nameParts = widget.initialName!.trim().split(RegExp(r'\s+'));
         initialFirst = nameParts.isNotEmpty ? nameParts.first : '';
         initialLast = nameParts.length > 1 ? nameParts.sublist(1).join(' ') : '';
       }
@@ -359,7 +367,8 @@ class _ContactFormScreenState extends ConsumerState<ContactFormScreen> {
     }
 
     if (_phones.isEmpty) {
-      _phones.add(_PhoneEntry(isPrimary: true));
+      final prefillPhone = (widget.initialPhone ?? '').trim();
+      _phones.add(_PhoneEntry(number: prefillPhone, label: 'Mobile', isPrimary: true));
     }
 
     // Guarantee at least one phone is marked primary

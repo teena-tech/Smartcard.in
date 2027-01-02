@@ -12,6 +12,7 @@ class DashboardState {
   final String? error;
   final int currentIndex;
   final int currentPage;
+  final String? requestedContactsTab;
 
   const DashboardState({
     this.banners = const [],
@@ -22,6 +23,7 @@ class DashboardState {
     this.error,
     this.currentIndex = 0,
     this.currentPage = 1,
+    this.requestedContactsTab,
   });
 
   DashboardState copyWith({
@@ -33,7 +35,9 @@ class DashboardState {
     String? error,
     int? currentIndex,
     int? currentPage,
+    String? requestedContactsTab,
     bool clearError = false,
+    bool clearRequestedContactsTab = false,
   }) {
     return DashboardState(
       banners: banners ?? this.banners,
@@ -44,6 +48,9 @@ class DashboardState {
       error: clearError ? null : (error ?? this.error),
       currentIndex: currentIndex ?? this.currentIndex,
       currentPage: currentPage ?? this.currentPage,
+      requestedContactsTab: clearRequestedContactsTab
+          ? null
+          : (requestedContactsTab ?? this.requestedContactsTab),
     );
   }
 
@@ -71,6 +78,19 @@ class DashboardViewModel extends Notifier<DashboardState> {
   void setIndex(int index) {
     if (index != state.currentIndex) {
       state = state.copyWith(currentIndex: index);
+    }
+  }
+
+  void requestContactsTab(String? tab) {
+    state = state.copyWith(
+      requestedContactsTab: tab,
+      clearRequestedContactsTab: tab == null,
+    );
+  }
+
+  void clearRequestedContactsTab() {
+    if (state.requestedContactsTab != null) {
+      state = state.copyWith(clearRequestedContactsTab: true);
     }
   }
 

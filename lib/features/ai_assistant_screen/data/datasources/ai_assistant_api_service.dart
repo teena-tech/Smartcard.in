@@ -39,6 +39,7 @@ class AiAssistantApiService {
     Map<String, dynamic>? pendingDraft,
     Map<String, dynamic>? activeConflict,
     String? pendingEventTitle,
+    String? pendingConfirmationToken,
     List<Map<String, dynamic>> calendarBusySlots = const [],
     List<Map<String, dynamic>> externalCalendarEvents = const [],
   }) async {
@@ -53,11 +54,26 @@ class AiAssistantApiService {
       'active_conflict': ?activeConflict,
       if (pendingEventTitle != null && pendingEventTitle.trim().isNotEmpty)
         'pending_event_title': pendingEventTitle.trim(),
+      if (pendingConfirmationToken != null && pendingConfirmationToken.trim().isNotEmpty)
+        'pending_confirmation_token': pendingConfirmationToken.trim(),
       if (calendarBusySlots.isNotEmpty) 'calendar_busy_slots': calendarBusySlots,
       if (externalCalendarEvents.isNotEmpty)
         'external_calendar_events': externalCalendarEvents,
     });
     return AiTurnResponseModel.fromJson(Map<String, dynamic>.from(res.data as Map));
+  }
+
+  Future<AiConfirmActionResult> confirmDataAction({
+    required String confirmationToken,
+    required String decision,
+    required String languageCode,
+  }) async {
+    final res = await _client.dio.post(ApiConfig.aiAssistantConfirmAction, data: {
+      'confirmation_token': confirmationToken,
+      'decision': decision,
+      'language_code': languageCode,
+    });
+    return AiConfirmActionResult.fromJson(Map<String, dynamic>.from(res.data as Map));
   }
 
   Future<String?> fetchConflictPrompt({

@@ -1,5 +1,4 @@
 import 'package:smartcard_flutter/core/services/api_config.dart';
-import 'package:smartcard_flutter/core/services/location_helper.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/ai_assistant_sheet.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/presentation/view/ai_hub_screen.dart';
 import 'package:smartcard_flutter/features/ai_assistant_screen/services/reminder_notification_service.dart';
@@ -61,33 +60,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
     await AiAssistantSheet.show(
       context,
       autoPlayBriefing: autoPlayBriefing,
-      onShareCard: () => ref.read(dashboardViewModelProvider.notifier).setIndex(9),
-      onOpenQr: () => ref.read(dashboardViewModelProvider.notifier).setIndex(2),
-      onViewCardStats: () => ref.read(dashboardViewModelProvider.notifier).setIndex(2),
-      onSearchNearbyDirectory: (query, locationQuery) async {
-        ref.read(dashboardViewModelProvider.notifier).setIndex(0);
-        final nearbyVm = ref.read(nearbyDirectoryViewModelProvider.notifier);
-        final locText = (locationQuery ?? '').trim();
-        if (locText.isNotEmpty) {
-          try {
-            final results = await LocationHelper.searchLocationsByGeocoding(locText);
-            if (results.isNotEmpty) {
-              final first = results.first;
-              nearbyVm.setSelectedLocation(
-                BusinessLocationData(
-                  latitude: first.latitude,
-                  longitude: first.longitude,
-                  address: first.address.isNotEmpty ? first.address : locText,
-                  businessName: first.name.isNotEmpty ? first.name : locText,
-                ),
-              );
-            }
-          } catch (e) {
-            debugPrint('AI nearby geocode skipped for "$locText": $e');
-          }
-        }
-        nearbyVm.setSearchQuery(query.trim());
-      },
     );
   }
 
@@ -293,7 +265,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                   backgroundColor: AppColors.primaryRed,
                   foregroundColor: Colors.white,
                   icon: const Icon(Icons.mic_none_rounded),
-                  label: const Text('AI Assistant', style: TextStyle(fontWeight: FontWeight.w600)),
+                  label: const Text('Bheem AI', style: TextStyle(fontWeight: FontWeight.w600)),
                   onPressed: () => _openAiAssistantSheet(),
                 ),
               )
@@ -572,7 +544,7 @@ class _HomeDashboardBodyState extends ConsumerState<HomeDashboardBody> {
           ),
           _QuickActionCard(
             icon: Icons.auto_awesome_rounded,
-            label: 'AI Secretary',
+            label: 'Bheem AI',
             colors: colors,
             onTap: () {
               Navigator.of(context).push(
