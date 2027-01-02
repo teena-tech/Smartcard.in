@@ -319,10 +319,12 @@ class AiAssistantViewModel extends Notifier<AiAssistantState> {
       await _flushOfflineSyncQueue();
       final tasks = await _api.fetchTasks();
       await _localDb.replaceAllTasks(tasks);
+      state = state.copyWith(tasks: tasks, isLoadingTasks: false, clearError: true);
       for (final t in tasks.where((x) => x.status == 'PENDING').take(15)) {
-        await _callAlerts.scheduleTaskCallAlert(task: t, prefs: state.preferences);
+        try {
+          await _callAlerts.scheduleTaskCallAlert(task: t, prefs: state.preferences);
+        } catch (_) {}
       }
-      state = state.copyWith(tasks: tasks, isLoadingTasks: false);
     } catch (e) {
       final cached = await _localDb.loadCachedTasks();
       state = state.copyWith(

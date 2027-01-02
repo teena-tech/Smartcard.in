@@ -88,28 +88,32 @@ class AiTaskLocalDb {
   }
 
   Future<void> replaceAllTasks(List<AiTaskModel> tasks) async {
-    final db = await _getDb();
-    await db.transaction((txn) async {
-      final batch = txn.batch();
-      batch.delete('ai_tasks_cache');
-      for (final t in tasks) {
-        final key = t.id != null
-            ? 'srv_${t.id}'
-            : (t.clientUuid ?? 'loc_${DateTime.now().microsecondsSinceEpoch}');
-        batch.insert(
-          'ai_tasks_cache',
-          {
-            'local_key': key,
-            'server_id': t.id,
-            'status': t.status,
-            'payload_json': jsonEncode(t.toJson()),
-            'updated_at': (t.updatedAt ?? DateTime.now()).toIso8601String(),
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
-      }
-      await batch.commit(noResult: true);
-    });
+    try {
+      final db = await _getDb();
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        batch.delete('ai_tasks_cache');
+        for (final t in tasks) {
+          final key = t.id != null
+              ? 'srv_${t.id}'
+              : (t.clientUuid ?? 'loc_${DateTime.now().microsecondsSinceEpoch}');
+          batch.insert(
+            'ai_tasks_cache',
+            {
+              'local_key': key,
+              'server_id': t.id,
+              'status': t.status,
+              'payload_json': jsonEncode(t.toJson()),
+              'updated_at': (t.updatedAt ?? DateTime.now()).toIso8601String(),
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await batch.commit(noResult: true);
+      });
+    } catch (_) {
+      // Non-fatal on platforms without local SQLite (e.g. Flutter Web).
+    }
   }
 
   Future<List<AiTaskModel>> loadCachedTasks() async {

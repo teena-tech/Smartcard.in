@@ -159,7 +159,14 @@ class PendingDraftCard extends StatelessWidget {
     final subtypeLabel = _labelize(draft['task_subtype']?.toString(), fallback: 'Task');
     final displayTitle = title.isNotEmpty ? title : 'Draft $subtypeLabel';
     final badges = _extractBadges();
-    final needs = (missingField ?? '').trim();
+    final rawNeeds = (missingField ?? '').trim();
+    final needs = rawNeeds.contains('_')
+        ? (rawNeeds.toLowerCase() == 'due_datetime'
+            ? 'Due Date'
+            : rawNeeds.toLowerCase() == 'start_datetime'
+                ? 'Time'
+                : _labelize(rawNeeds))
+        : rawNeeds;
     final canCommitNow = canSkip || title.isNotEmpty;
 
     return Container(
