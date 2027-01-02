@@ -55,6 +55,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   String? _selectedCity;
   int? _selectedCityId;
   int? _selectedStateId;
+  bool _isVerifyingOtp = false;
   List<Map<String, dynamic>> _availableOffices = [];
 
   final List<String> _genderOptions = [
@@ -82,7 +83,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   void _startOtpListener() {
     OtpAutofillService().startListening(
       onCodeReceived: (receivedCode) {
-        if (!mounted) return;
+        if (!mounted || _step != 2 || _isVerifyingOtp) return;
         final cleanCode = receivedCode.replaceAll(RegExp(r'\D'), '');
         if (cleanCode.length >= 6) {
           final otp6 = cleanCode.substring(0, 6);
@@ -289,23 +290,31 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   }
 
   void _handleVerifyOtp() async {
+    if (_step != 2 || _isVerifyingOtp) return;
     _clearFeedback();
     if (_otpController.text.length != 6) {
       setState(() => _error = 'Enter the 6-digit OTP');
       return;
     }
 
-    final authViewModel = ref.read(authViewModelProvider.notifier);
-    final success = await authViewModel.verifyRegistrationOtp(_otpController.text.trim());
+    _isVerifyingOtp = true;
+    try {
+      final authViewModel = ref.read(authViewModelProvider.notifier);
+      final success = await authViewModel.verifyRegistrationOtp(_otpController.text.trim());
+      if (!mounted || _step != 2) return;
 
-    if (success) {
-      _stopOtpListener();
-      OtpAutofillService().markAutofillInitialized();
-      setState(() {
-        _step = 3;
-      });
-    } else {
-      setState(() => _error = authViewModel.error);
+      if (success) {
+        _stopOtpListener();
+        OtpAutofillService().markAutofillInitialized();
+        setState(() {
+          _step = 3;
+          _error = '';
+        });
+      } else {
+        setState(() => _error = authViewModel.error);
+      }
+    } finally {
+      _isVerifyingOtp = false;
     }
   }
 
